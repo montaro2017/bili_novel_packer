@@ -61,6 +61,8 @@ class BiliNovelSource implements LightNovelSource {
     baseUrl = baseUrl.startsWith("http") ? baseUrl : "https://$baseUrl";
     return BaseOptions(
       baseUrl: baseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
       headers: {
         "Accept": "*/*",
         "Accept-Language": "zh-CN,zh;q=0.9",
@@ -88,10 +90,10 @@ class BiliNovelSource implements LightNovelSource {
         _updateBaseUrl(newBaseUrl);
       }),
     );
+    dio.interceptors.add(LoggingInterceptor(printer: logger.i));
     dio.interceptors.add(
       RetryInterceptor(dio: dio, delay: Duration(seconds: 3)),
     );
-    dio.interceptors.add(LoggingInterceptor(printer: logger.i));
     dio.interceptors.add(RedirectInterceptor(dio));
     return dio;
   }
@@ -99,10 +101,10 @@ class BiliNovelSource implements LightNovelSource {
   Dio _createImageDio(BaseOptions options) {
     var dio = Dio(options.copyWith(responseType: ResponseType.bytes));
     dio.interceptors.add(RateLimitInterceptor(10, Duration(minutes: 1)));
+    dio.interceptors.add(LoggingInterceptor(printer: logger.i));
     dio.interceptors.add(
       RetryInterceptor(dio: dio, delay: Duration(seconds: 3)),
     );
-    dio.interceptors.add(LoggingInterceptor(printer: logger.i));
     return dio;
   }
 

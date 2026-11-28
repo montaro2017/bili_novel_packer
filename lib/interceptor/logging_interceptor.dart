@@ -27,6 +27,7 @@ class LoggingInterceptor extends Interceptor {
       return;
     }
     options.extra[_startTimeKey] = DateTime.now();
+    _log("${options.method} ${options.uri} 开始请求");
     handler.next(options);
   }
 
