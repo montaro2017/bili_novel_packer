@@ -42,8 +42,13 @@ class RetryInterceptor extends Interceptor {
 
   Future<void> _retry(DioException err, ErrorInterceptorHandler handler) async {
     err.retried++;
-    var resp = await dio.fetch(err.requestOptions);
-    handler.resolve(resp);
+    try {
+      var resp = await dio.fetch(err.requestOptions);
+      handler.resolve(resp);
+    } on DioException catch (error) {
+      // The retried request has already passed through the interceptors.
+      handler.reject(error);
+    }
   }
 }
 
