@@ -13,7 +13,10 @@ class BiliChapterLogResolver {
     required this.loadScript,
   });
 
-  Future<Map<String, int>?> getShuffleParams(String domain, Document doc) async {
+  Future<Map<String, int>?> getShuffleParams(
+    String domain,
+    Document doc,
+  ) async {
     var script = doc.querySelectorAll("script").where((s) {
       String? src = s.attributes["src"];
       Uri? uri = src == null ? null : Uri.tryParse(src);
@@ -68,10 +71,13 @@ class BiliChapterLogResolver {
 class BiliChapterLogTemplate {
   static const int _defaultFixedLength = 20;
   static final RegExp _fixedLengthStartPattern = RegExp(
-    r'if\s*\(\s*[_$a-zA-Z0-9]+\s*>\s*',
+    r'if\s*\(\s*[_$a-zA-Z0-9]+\s*>(?!=)\s*',
   );
   static final RegExp _seedExpressionPattern = RegExp(
     r'=\s*(.+?Number\s*\(\s*chapterId\s*\).+?)\s*;',
+  );
+  static final RegExp _infixSeedExpressionPattern = RegExp(
+    r'=\s*(Number\s*\(\s*([_$a-zA-Z][_$a-zA-Z0-9]*)\s*\)[^,;]+)\s*[,;]',
   );
   static final RegExp _lcgExpressionPattern = RegExp(
     r'=\s*(\(\s*[_$a-zA-Z0-9]+\s*\*.+?\)\s*%\s*.+?)\s*;',
@@ -136,7 +142,9 @@ class BiliChapterLogTemplate {
       _fixedLengthStartPattern,
       ')',
     );
-    RegExpMatch? seedMatch = _seedExpressionPattern.firstMatch(js);
+    RegExpMatch? seedMatch = _infixSeedExpressionPattern.firstMatch(js);
+    String seedVariable = seedMatch?.group(2) ?? 'chapterId';
+    seedMatch ??= _seedExpressionPattern.firstMatch(js);
     RegExpMatch? lcgMatch = _lcgExpressionPattern.firstMatch(js);
     if (fixedLengthExpression == null ||
         seedMatch == null ||
@@ -147,8 +155,24 @@ class BiliChapterLogTemplate {
     int? fixedLength = _evalIntExpression(
       _stripOuterParentheses(fixedLengthExpression),
     );
+    // Recent scripts store the fixed prefix length in an obfuscated variable.
+    if (fixedLength == null) {
+      String variable = _stripOuterParentheses(fixedLengthExpression);
+      if (RegExp(r'^[_$a-zA-Z][_$a-zA-Z0-9]*$').hasMatch(variable)) {
+        fixedLength = _evalIntExpression(
+          _extractTrailingExpression(
+            js,
+            RegExp(
+              '(?:\\bvar\\s+|[,;]\\s*)${RegExp.escape(variable)}\\s*=\\s*',
+            ),
+            ',;',
+          ),
+        );
+      }
+    }
     ({int multiplier, int offset})? seedParams = _parseSeedExpression(
       seedMatch.group(1),
+      seedVariable,
     );
     ({int a, int c, int mod})? lcgParams = _parseLcgExpression(
       lcgMatch.group(1),
@@ -198,16 +222,19 @@ class BiliChapterLogTemplate {
     }
   }
 
-  static ({int multiplier, int offset})? _parseSeedExpression(String? expr) {
+  static ({int multiplier, int offset})? _parseSeedExpression(
+    String? expr, [
+    String variableName = 'chapterId',
+  ]) {
     if (expr == null) {
       return null;
     }
 
     int? offset = _evalExpressionWithVariables(expr, {
-      'chapterId': 0,
+      variableName: 0,
     });
     int? oneValue = _evalExpressionWithVariables(expr, {
-      'chapterId': 1,
+      variableName: 1,
     });
     if (offset == null || oneValue == null) {
       return null;
@@ -290,11 +317,13 @@ class BiliChapterLogTemplate {
     String normalized = expression;
     for (var entry in variables.entries) {
       normalized = normalized.replaceAll(
-        RegExp('Number\\s*\\(\\s*${entry.key}\\s*\\)'),
+        RegExp('Number\\s*\\(\\s*${RegExp.escape(entry.key)}\\s*\\)'),
         entry.value.toString(),
       );
       normalized = normalized.replaceAll(
-        RegExp('\\b${entry.key}\\b'),
+        RegExp(
+          '(?<![_\$a-zA-Z0-9])${RegExp.escape(entry.key)}(?![_\$a-zA-Z0-9])',
+        ),
         entry.value.toString(),
       );
     }
@@ -382,7 +411,7 @@ class BiliChapterLogTemplate {
         depth--;
         continue;
       }
-      if (depth == 0 && char == terminator) {
+      if (depth == 0 && terminator.contains(char)) {
         return source.substring(start, i).trim();
       }
     }
