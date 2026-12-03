@@ -1,6 +1,6 @@
-import 'package:bili_novel_packer/components/clickable.dart';
-import 'package:bili_novel_packer/components/marquee.dart';
-import 'package:bili_novel_packer/components/wrap.dart';
+import 'package:bili_novel_packer/tui/components/clickable.dart';
+import 'package:bili_novel_packer/tui/components/marquee.dart';
+import 'package:bili_novel_packer/tui/components/wrap.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
 import 'package:nocterm/nocterm.dart';
 

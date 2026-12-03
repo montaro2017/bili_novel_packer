@@ -1,6 +1,6 @@
-import 'package:bili_novel_packer/console/console.dart';
-import 'package:bili_novel_packer/console/prompt.dart';
-import 'package:bili_novel_packer/console/selector.dart';
+import 'package:bili_novel_packer/cli/console.dart';
+import 'package:bili_novel_packer/cli/prompt.dart';
+import 'package:bili_novel_packer/cli/selector.dart';
 import 'package:bili_novel_packer/const.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
@@ -160,7 +160,7 @@ Future<void> pack({
       source: source,
       novel: novel,
       volumes: volumes,
-      option: settings,
+      settings: settings,
       onProgress: (p) {
         if (p.phase == .resolvingVolume) {
           logger.i("开始处理: ${p.volume!.volumeName}");
@@ -179,7 +179,7 @@ Future<void> pack({
       await packer.packVolume(
         source: source,
         volume: volume,
-        option: settings,
+        settings: settings,
         onProgress: (p) {
           if (p.phase == .start) {
             logger.i("开始打包 ${volume.volumeName}");

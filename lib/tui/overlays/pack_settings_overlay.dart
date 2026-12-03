@@ -1,5 +1,5 @@
-import 'package:bili_novel_packer/components/clickable.dart';
-import 'package:bili_novel_packer/components/wrap.dart';
+import 'package:bili_novel_packer/tui/components/clickable.dart';
+import 'package:bili_novel_packer/tui/components/wrap.dart';
 import 'package:bili_novel_packer/pack_settings.dart';
 import 'package:nocterm/nocterm.dart';
 
@@ -23,7 +23,7 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
   bool addTitle = false;
   bool combineVolume = false;
   ChineseConvert chineseConvert = .none;
-  String? bookName;
+  String? customBookName;
 
   List<_SettingsField> get fields {
     final builders = <_SettingsField Function(int index)>[
@@ -81,13 +81,16 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       (index) => _InputField(
         label: "覆盖书名",
         desc: "重新设定书名",
-        value: bookName,
+        value: customBookName,
         focused: focusedIndex == index,
         onRequestFocus: () {
           setState(() => focusedIndex = index);
           return true;
         },
-        onValueChanged: (v) => setState(() => bookName = v),
+        onValueChanged: (v) {
+          setState(() => customBookName = v);
+          _confirm();
+        },
       ),
     ];
     return [
@@ -165,7 +168,10 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       builder: (hover) => Row(
         mainAxisSize: .min,
         children: [
-          Text(key, style: TextStyle(color: hover ? null : theme.outlineVariant)),
+          Text(
+            key,
+            style: TextStyle(color: hover ? null : theme.outlineVariant),
+          ),
           Text(desc),
         ],
       ),
@@ -207,6 +213,7 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       addTitle: addTitle,
       combineVolume: combineVolume,
       chineseConvert: chineseConvert,
+      customBookName: customBookName
     );
     component.onConfirm?.call(settings);
   }
@@ -306,7 +313,10 @@ class _SelectorFieldState<T> extends State<_SelectorField<T>> {
             ],
           ),
           if (component.desc != null)
-            Text(component.desc!, style: TextStyle(color: theme.outlineVariant)),
+            Text(
+              component.desc!,
+              style: TextStyle(color: theme.outlineVariant),
+            ),
         ],
       ),
     );
@@ -382,13 +392,17 @@ class _SelectorFieldState<T> extends State<_SelectorField<T>> {
           Text(
             activated ? "● " : "○ ",
             style: TextStyle(
-              color: ((hover && focused) || activated) ? null : theme.outlineVariant,
+              color: ((hover && focused) || activated)
+                  ? null
+                  : theme.outlineVariant,
             ),
           ),
           Text(
             option.label,
             style: TextStyle(
-              color: ((hover && focused) || activated) ? null : theme.outlineVariant,
+              color: ((hover && focused) || activated)
+                  ? null
+                  : theme.outlineVariant,
             ),
           ),
           SizedBox(
@@ -453,8 +467,13 @@ class _InputFieldState extends State<_InputField> {
                       child: TextField(
                         controller: controller,
                         focused: component.focused,
-                        onChanged: (value) =>
-                            component.onValueChanged?.call(value),
+                        onKeyEvent: (event) {
+                          if (event.logicalKey == LogicalKey.enter) {
+                            component.onValueChanged?.call(controller.text);
+                            return true;
+                          }
+                          return false;
+                        },
                       ),
                     ),
                   ],

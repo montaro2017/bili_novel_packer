@@ -61,9 +61,9 @@ class CombineVolumeProgress {
   }) {
     return CombineVolumeProgress(
       phase: phase ?? this.phase,
-      volume: volume ?? this.volume,
+      volume: volume ?? volume,
       chapter: chapter ?? this.chapter,
-      path: path ?? this.path,
+      path: path ?? path,
     );
   }
 }

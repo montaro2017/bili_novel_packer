@@ -1,7 +1,14 @@
-import 'package:bili_novel_packer/components/clickable.dart';
-import 'package:bili_novel_packer/components/novel_item.dart';
+import 'dart:async';
+
+import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
+import 'package:bili_novel_packer/pack_settings.dart';
+import 'package:bili_novel_packer/tui/components/clickable.dart';
+import 'package:bili_novel_packer/tui/components/novel_item.dart';
 import 'package:bili_novel_packer/const.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
+import 'package:bili_novel_packer/tui/overlays/pack_settings_overlay.dart';
+import 'package:bili_novel_packer/tui/overlays/select_chapter_overlay.dart';
+import 'package:bili_novel_packer/tui/pack_controller.dart';
 import 'package:nocterm/nocterm.dart';
 
 class PackerApp extends StatefulComponent {
@@ -10,28 +17,26 @@ class PackerApp extends StatefulComponent {
 }
 
 class _PackerAppState extends State<PackerApp> {
-  List<NovelLink> links = [];
-  List<NovelItem> items = [];
-  List<WorkStatus> statuses = [];
+  final List<OverlayEntry> _overlays = [];
   bool focused = true;
   dynamic errMsg;
   WorkMode mode = .manual;
   ScrollController scrollController = ScrollController();
   TextEditingController textController = TextEditingController();
+  late PackController packController = PackController(
+    resolver: (novel, catalog) async {
+      if (mode == .manual) {
+        return _resolveManualSettings(catalog);
+      }
+      return (catalog.volumes, PackSettings());
+    },
+  );
 
-  int get numberOfQueues {
-    if (links.isEmpty) return 0;
-    return links.length - items.length;
-  }
+  int get numberOfQueues => packController.queueSize;
 
   WorkStatus get status {
-    if (items.isEmpty) return .idle;
-    if (statuses.any((s) => s == .working)) return .working;
-    if (statuses.every((s) => s == .complted || s == .error)) return .idle;
-    return .idle;
+    return packController.running ? .working : .idle;
   }
-
-  NovelItem? get lastItem => items.lastOrNull;
 
   @override
   void dispose() {
@@ -46,7 +51,12 @@ class _PackerAppState extends State<PackerApp> {
       crossAxisAlignment: .stretch,
       children: [
         _title(),
-        _wrapper(),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: packController,
+            builder: (context, _) => _wrapper(),
+          ),
+        ),
         _input(),
       ],
     );
@@ -69,7 +79,8 @@ class _PackerAppState extends State<PackerApp> {
   }
 
   Component _wrapper() {
-    if (items.isEmpty) {
+    var progresses = packController.visibleProgresses;
+    if (progresses.isEmpty) {
       return Expanded(child: Container());
     }
     return Expanded(
@@ -77,9 +88,9 @@ class _PackerAppState extends State<PackerApp> {
         padding: EdgeInsets.only(left: 4, bottom: 1),
         child: ListView.separated(
           controller: scrollController,
-          itemCount: items.length,
+          itemCount: progresses.length,
           itemBuilder: (context, index) {
-            return Expanded(child: items[index]);
+            return Expanded(child: NovelItem(progress: progresses[index]));
           },
           separatorBuilder: (context, index) {
             return SizedBox(height: 1);
@@ -118,7 +129,7 @@ class _PackerAppState extends State<PackerApp> {
                   }
                   return false;
                 },
-                placeholder: "请输入链接，多个链接使用空格分开",
+                // placeholder: "请输入链接，多个链接使用空格分开",
                 onSubmitted: _onSubmitted,
                 onChanged: (_) {
                   setState(() {
@@ -175,7 +186,6 @@ class _PackerAppState extends State<PackerApp> {
   void _toggleWorkMode() {
     setState(() {
       mode = mode == .manual ? .auto : .manual;
-      items = items.map((item) => item.copyWith(mode: mode)).toList();
     });
   }
 
@@ -184,59 +194,11 @@ class _PackerAppState extends State<PackerApp> {
       var addLinks = _parse(input);
       textController.clear();
       setState(() {
-        links.addAll(addLinks);
-        _workNext();
+        packController.enqueueAll(addLinks);
       });
     } catch (e) {
       setState(() {
         errMsg = e.toString();
-      });
-    }
-  }
-
-  void _onStatusChanged(int idx, WorkStatus status) {
-    setState(() {
-      statuses[idx] = status;
-    });
-    _workNext();
-  }
-
-  void _onChildRequestFocus(bool requestFocus) {
-    setState(() {
-      focused = !requestFocus;
-    });
-  }
-
-  void _workNext() {
-    if (links.isEmpty) {
-      return;
-    }
-    if (links.length <= items.length) {
-      return;
-    }
-    int? idx;
-    if (links.isNotEmpty && items.isEmpty) {
-      idx = 0;
-    } else if (<WorkStatus>[.complted, .error].contains(statuses.lastOrNull)) {
-      idx = items.length;
-    }
-    if (idx != null) {
-      setState(() {
-        statuses.add(.working);
-        items.add(
-          NovelItem(
-            link: links[idx!],
-            mode: mode,
-            onStatusChanged: (s) {
-              _onStatusChanged(idx!, s);
-            },
-            onRequestFocus: (requestFocus) =>
-                _onChildRequestFocus(requestFocus),
-          ),
-        );
-        SchedulerBinding.instance.addPostFrameCallback((_) {
-          scrollController.scrollToEnd();
-        });
       });
     }
   }
@@ -258,13 +220,103 @@ class _PackerAppState extends State<PackerApp> {
     return links;
   }
 
-}
+  Future<(List<Volume>, PackSettings?)> _resolveManualSettings(
+    Catalog catalog,
+  ) {
+    final result = Completer<(List<Volume>, PackSettings?)>();
+    void finish(List<Volume> volumes, PackSettings? settings) {
+      if (result.isCompleted) return;
+      _closeAllOverlays();
+      result.complete((volumes, settings));
+    }
 
-class NovelLink {
-  const NovelLink(this.url, this.source);
+    _showSelectChapterOverlay(catalog, finish);
+    return result.future;
+  }
 
-  final String url;
-  final LightNovelSource source;
+  void _openOverlay(OverlayEntry overlay) {
+    if (_overlays.isEmpty) {
+      _hideCursor();
+    }
+    _overlays.add(overlay);
+    Overlay.of(context).insert(overlay);
+  }
+
+  void _hideCursor() {
+    final terminal = TerminalBinding.instance.terminal;
+    terminal.hideCursor();
+  }
+
+  void _closeOverlay(OverlayEntry overlay) {
+    if (!_overlays.remove(overlay)) return;
+    overlay.remove();
+    if (_overlays.isEmpty) {
+      _showCursor();
+    }
+  }
+
+  void _showCursor() {
+    final terminal = TerminalBinding.instance.terminal;
+    terminal.showCursor();
+  }
+
+  void _popOverlay() {
+    if (_overlays.isEmpty) return;
+    _closeOverlay(_overlays.last);
+  }
+
+  void _closeAllOverlays() {
+    while (_overlays.isNotEmpty) {
+      _popOverlay();
+    }
+  }
+
+  void _showSelectChapterOverlay(
+    Catalog catalog,
+    void Function(List<Volume>, PackSettings?) finish,
+  ) {
+    _openOverlay(
+      OverlayEntry(
+        opaque: true,
+        maintainState: true,
+        builder: (context) {
+          return SelectChapterOverlay(
+            catalog: catalog,
+            onCancel: () {
+              _popOverlay();
+              finish(<Volume>[], null);
+            },
+            onConfirm: (selectedVolumes) {
+              _showPackSettingsOverlay(selectedVolumes, finish);
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  void _showPackSettingsOverlay(
+    List<Volume> selectedVolumes,
+    void Function(List<Volume>, PackSettings?) finish,
+  ) {
+    _openOverlay(
+      OverlayEntry(
+        opaque: true,
+        maintainState: true,
+        builder: (context) {
+          return PackSettingsOverlay(
+            onCancel: () {
+              _popOverlay();
+            },
+            onConfirm: (settings) {
+              _closeAllOverlays();
+              finish(selectedVolumes, settings);
+            },
+          );
+        },
+      ),
+    );
+  }
 }
 
 enum WorkMode {
@@ -279,9 +331,7 @@ enum WorkMode {
 
 enum WorkStatus {
   idle("空闲中"),
-  working("工作中"),
-  complted("已完成"),
-  error("错误");
+  working("工作中");
 
   const WorkStatus(this.label);
   final String label;

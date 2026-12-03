@@ -1,4 +1,4 @@
-import 'package:bili_novel_packer/components/packer_app.dart';
+import 'package:bili_novel_packer/tui/components/packer_app.dart';
 import 'package:nocterm/nocterm.dart';
 
 void main() {

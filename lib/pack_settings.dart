@@ -8,15 +8,19 @@ class PackSettings {
   // 繁简转换
   final ChineseConvert chineseConvert;
 
+  // 自定义书名，用来解决部分书名太长的问题
+  final String? customBookName;
+
   PackSettings({
     this.addTitle = false,
     this.combineVolume = false,
     this.chineseConvert = .none,
+    this.customBookName,
   });
 
   @override
   String toString() {
-    return 'addTitle = $addTitle, combineVolume = $combineVolume, chineseConvert = $chineseConvert';
+    return 'addTitle = $addTitle, combineVolume = $combineVolume, chineseConvert = $chineseConvert, customBookName = $customBookName';
   }
 }
 

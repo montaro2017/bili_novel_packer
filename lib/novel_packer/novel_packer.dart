@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bili_novel_packer/assets/assets.dart';
-import 'package:bili_novel_packer/console/console.dart';
 import 'package:bili_novel_packer/epub_packer/epub_navigator_ncx.dart';
 import 'package:bili_novel_packer/epub_packer/epub_packer.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_cover_detector.dart';
@@ -25,14 +24,14 @@ class NovelPacker {
   Future<void> packVolume({
     required LightNovelSource source,
     required Volume volume,
-    required PackSettings option,
+    required PackSettings settings,
     void Function(PackVolumeProgress progress)? onProgress,
   }) async {
     PackVolumeProgress progress = PackVolumeProgress(phase: .start);
     onProgress?.call(progress);
     EpubPacker packer = EpubPacker(_getEpubVolumeName(volume));
     _fillEpubVolume(packer, volume);
-    if (option.addTitle) {
+    if (settings.addTitle) {
       packer.addStylesheet(styleCss());
     }
     LightNovelCoverDetector detector = LightNovelCoverDetector();
@@ -46,7 +45,7 @@ class NovelPacker {
         chapter: chapter,
         packer: packer,
         imageSeq: imageSeq,
-        addChapterTitle: option.addTitle,
+        addChapterTitle: settings.addTitle,
         detector: detector,
       );
       _addTitle(doc, chapter.chapterName);
@@ -59,6 +58,7 @@ class NovelPacker {
         chapterContent: html,
       );
       progress = progress.copyWith(phase: .resolvedChapter);
+      onProgress?.call(progress);
     }
     // 设置封面
     await _resolveCover(
@@ -72,7 +72,6 @@ class NovelPacker {
     progress = PackVolumeProgress(phase: .completed, path: packer.absolutePath);
     onProgress?.call(progress);
     logger.i("EPUB file: ${packer.absolutePath}\n");
-    console.writeLine("打包完成: ${packer.absolutePath}\n");
   }
 
   String _getEpubVolumeName(Volume volume) {
@@ -109,7 +108,7 @@ class NovelPacker {
     required LightNovelSource source,
     required Novel novel,
     required List<Volume> volumes,
-    required PackSettings option,
+    required PackSettings settings,
     void Function(CombineVolumeProgress progress)? onProgress,
   }) async {
     CombineVolumeProgress progress = CombineVolumeProgress(phase: .start);
@@ -131,7 +130,7 @@ class NovelPacker {
       packer.cover = coverName;
     }
 
-    if (option.addTitle) {
+    if (settings.addTitle) {
       packer.addStylesheet(styleCss());
     }
 
@@ -155,7 +154,7 @@ class NovelPacker {
           chapter: chapter,
           packer: packer,
           imageSeq: imageSeq,
-          addChapterTitle: option.addTitle,
+          addChapterTitle: settings.addTitle,
         );
         _addTitle(doc, chapter.chapterName);
         String html = _closeTag(doc);
@@ -178,6 +177,7 @@ class NovelPacker {
           volume: volume,
           chapter: chapter,
         );
+        onProgress?.call(progress);
       }
       packer.addNavPoint(volumeNavPoint);
       progress = CombineVolumeProgress(
@@ -260,7 +260,7 @@ class NovelPacker {
       try {
         detector?.add("OEBPS/$relativeSrc", imageData);
       } on UnsupportedImageException catch (e) {
-        console.writeLine("$src ${e.message}");
+        // console.writeLine("$src ${e.message}");
       }
     }
     HTMLUtil.wrapDuoKanImage(doc.body!);
@@ -278,12 +278,13 @@ class NovelPacker {
     try {
       Uint8List imageData = await source.getImage(url);
       if (imageData.isEmpty) {
-        console.writeLine("$url 图片下载失败: 图片下载为空");
+        // console.writeLine("$url 图片下载失败: 图片下载为空");
         return null;
       }
       return imageData;
     } catch (e) {
-      console.writeLine("$url 图片下载失败: $e");
+      logger.w("$url 图片下载失败");
+      // console.writeLine("$url 图片下载失败: $e");
       return null;
     }
   }
