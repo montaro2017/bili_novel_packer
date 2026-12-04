@@ -48,7 +48,7 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       (index) => _SelectorField<bool>(
         label: "合并分卷",
         labelWidth: 8,
-        desc: "将所选分卷合并为一个文件，所需时间较长",
+        desc: "将所选分卷合并为一个文件",
         options: [
           _Option("否", false),
           _Option("是", true),
@@ -80,7 +80,7 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       ),
       (index) => _InputField(
         label: "覆盖书名",
-        desc: "重新设定书名",
+        desc: "重新设定书名以解决书名太长问题",
         value: customBookName,
         focused: focusedIndex == index,
         onRequestFocus: () {

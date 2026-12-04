@@ -127,7 +127,7 @@ class _SelectChapterOverlayState extends State<SelectChapterOverlay> {
         thumbVisibility: true,
         child: SingleChildScrollView(
           controller: scrollController,
-          keyboardScrollable: true,
+          // keyboardScrollable: true,
           padding: EdgeInsets.only(right: 2),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 75),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
 import 'package:bili_novel_packer/pack_settings.dart';
@@ -42,6 +43,19 @@ class _PackerAppState extends State<PackerApp> {
   void dispose() {
     textController.dispose();
     scrollController.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Windows Terminal v1.25.3133.0
+    if (Platform.isWindows) {
+      var terminal = TerminalBinding.instance.terminal;
+      terminal
+        ..write(EscapeCodes.disable.kittyKeyboard)
+        ..flush();
+    }
   }
 
   @override
@@ -153,7 +167,10 @@ class _PackerAppState extends State<PackerApp> {
           padding: EdgeInsets.only(left: 3),
           child: Row(
             children: [
-              Text(status.label),
+              ListenableBuilder(
+                listenable: packController,
+                builder: (_, _) => Text(status.label),
+              ),
               Text(
                 "($numberOfQueues 在队列)",
                 style: TextStyle(color: theme.outlineVariant),
@@ -243,6 +260,7 @@ class _PackerAppState extends State<PackerApp> {
   }
 
   void _hideCursor() {
+    setState(() => focused = false);
     final terminal = TerminalBinding.instance.terminal;
     terminal.hideCursor();
   }
@@ -256,6 +274,7 @@ class _PackerAppState extends State<PackerApp> {
   }
 
   void _showCursor() {
+    setState(() => focused = true);
     final terminal = TerminalBinding.instance.terminal;
     terminal.showCursor();
   }

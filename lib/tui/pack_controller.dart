@@ -66,6 +66,7 @@ class PackController extends _SimpleValueListenable {
     _runTask(link).then((progress) {
       _finished.add(progress);
       _running = null;
+      notify();
       _startNextIfIdle();
     });
   }
@@ -103,7 +104,7 @@ class PackController extends _SimpleValueListenable {
     // 4. 开始打包
     progress.phase = .packing;
     progress.notify();
-    if (!settings.combineVolume) {
+    if (!settings.combineVolume || volumes.length == 1) {
       await _packVolumes(packer, source, progress, volumes, settings);
     } else {
       await _packCombine(packer, novel, source, progress, volumes, settings);
@@ -139,9 +140,11 @@ class PackController extends _SimpleValueListenable {
             if (p.phase == .resolvedChapter) {
               vp.resolvedChapters++;
               progress.notify();
-            }
-            if (p.phase == .error) {
+            } else if (p.phase == .error) {
               vp.error = p.error.toString();
+              progress.notify();
+            } else if (p.phase == .completed) {
+              vp.path = p.path;
               progress.notify();
             }
           },
@@ -175,13 +178,17 @@ class PackController extends _SimpleValueListenable {
         settings: settings,
         onProgress: (p) {
           if (p.phase == .resolvedChapter) {
-            cp.resolvedVolumes++;
+            cp.volumeResolvedChapters++;
             progress.notify();
           } else if (p.phase == .resolvingVolume) {
             cp.currentVolume = p.volume!;
+            cp.volumeResolvedChapters = 0;
             progress.notify();
           } else if (p.phase == .resolvedVolume) {
             cp.resolvedVolumes++;
+            progress.notify();
+          } else if (p.phase == .completed) {
+            cp.path = p.path;
             progress.notify();
           }
         },
@@ -235,6 +242,7 @@ class VolumeProgress {
   String? warning;
   String? error;
   bool waiting;
+  String? path;
 
   int get totalChapters => volume.chapters.length;
 
@@ -264,6 +272,8 @@ class CombineProgress {
   int volumeResolvedChapters;
 
   bool get finished => resolvedVolumes == totalVolumes;
+
+  String? path;
 
   CombineProgress({
     required this.totalVolumes,

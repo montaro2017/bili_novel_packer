@@ -1,4 +1,10 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
+import 'package:bili_novel_packer/logger.dart';
+import 'package:bili_novel_packer/tui/components/clickable.dart';
+import 'package:bili_novel_packer/tui/components/marquee.dart';
 import 'package:bili_novel_packer/tui/components/spinner.dart';
 import 'package:bili_novel_packer/tui/pack_controller.dart';
 import 'package:nocterm/nocterm.dart';
@@ -49,16 +55,23 @@ class NovelItem extends StatelessComponent {
         SizedBox(width: 1),
         Expanded(
           child: _novel != null
-              ? RichText(
-                  text: TextSpan(
-                    children: [
-                      TextSpan(text: _novel!.title),
-                      TextSpan(
-                        text: "(${_novel!.url})",
+              ? Row(
+                  children: [
+                    Flexible(
+                      flex: 2,
+                      child: Marquee(
+                        child: Text(_novel!.title),
+                      ),
+                    ),
+                    Flexible(
+                      flex: 1,
+                      child: Text(
+                        softWrap: false,
+                        "(${_novel!.url})",
                         style: TextStyle(color: theme.outlineVariant),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 )
               : Text(_task.url),
         ),
@@ -138,29 +151,75 @@ class NovelItem extends StatelessComponent {
     } else if (progress.hasErr) {
       indicator = Text("●", style: TextStyle(color: theme.error));
     } else if (progress.waiting) {
-      indicator = Text("●");
+      indicator = Text("●", style: TextStyle(color: theme.outlineVariant));
     } else {
-      indicator = Spinner();
+      indicator = Spinner(color: theme.primary);
     }
     //
-    return Row(
+    return Column(
       children: [
-        Text(hasNext ? "├─" : "└─"),
-        SizedBox(width: 1),
-        indicator,
-        SizedBox(width: 1),
-        Text(progress.volume.volumeName),
-        Text(" · "),
-        if (progress.running)
-          Text("${progress.resolvedChapters}/${progress.totalChapters}章"),
-        if (progress.waiting) Text("等待中"),
-        if (progress.finished) Text("已完成"),
-        if (progress.hasErr) Text("错误"),
+        Row(
+          children: [
+            Text(hasNext ? "├─" : "└─"),
+            SizedBox(width: 1),
+            indicator,
+            SizedBox(width: 1),
+            Flexible(
+              child: Marquee(
+                child: Text(
+                  progress.volume.volumeName,
+                  style: TextStyle(
+                    color: progress.waiting ? theme.outlineVariant : null,
+                  ),
+                ),
+              ),
+            ),
+            Text(
+              " · ",
+              style: TextStyle(
+                color: progress.waiting ? theme.outlineVariant : null,
+              ),
+            ),
+            if (progress.running)
+              Text("${progress.resolvedChapters}/${progress.totalChapters}章"),
+            if (progress.waiting)
+              Text("等待中", style: TextStyle(color: theme.outlineVariant)),
+            if (progress.finished) Text("已完成"),
+            if (progress.hasErr) Text("错误"),
+          ],
+        ),
+        if (progress.path != null)
+          Row(
+            children: [
+              Text("│"),
+              SizedBox(width: 4),
+              Flexible(
+                child: Marquee(
+                  child: Clickable(
+                    builder: (hover) => Text(
+                      progress.path!,
+                      style: TextStyle(
+                        decoration: hover ? TextDecoration.underline : null,
+                      ),
+                    ),
+                    onClick: () => _revealFile(progress.path!),
+                  ),
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }
 
   Component _combineProgress(BuildContext context) {
+    var theme = TuiTheme.of(context);
+    Component indicator = switch (_phase) {
+      .start => Text("●", style: TextStyle(color: theme.outlineVariant)),
+      .fetchNovel || .fetchCatalog || .packing => Spinner(color: theme.primary),
+      .completed => Text("●", style: TextStyle(color: theme.success)),
+      .error || .cancelled => Text("●", style: TextStyle(color: theme.error)),
+    };
     var cp = progress.combineProgress!;
     return Column(
       children: [
@@ -168,12 +227,18 @@ class NovelItem extends StatelessComponent {
           children: [
             Text("└─"),
             SizedBox(width: 1),
+            indicator,
+            SizedBox(width: 1),
             Text("分卷合并"),
             SizedBox(width: 1),
             Text("(${cp.resolvedVolumes}/${cp.totalVolumes}卷)"),
             Text(" · "),
             if (!cp.finished) ...[
-              Text(cp.currentVolume.volumeName),
+              Flexible(
+                child: Marquee(
+                  child: Text(cp.currentVolume.volumeName),
+                ),
+              ),
               Text(" · "),
               Text("${cp.volumeResolvedChapters}/${cp.volumeTotalChapters}章"),
             ] else if (progress.error == null)
@@ -182,7 +247,74 @@ class NovelItem extends StatelessComponent {
               Text("错误"),
           ],
         ),
+        if (cp.path != null)
+          Row(
+            children: [
+              SizedBox(width: 5),
+              Flexible(
+                child: Marquee(
+                  child: Clickable(
+                    builder: (hover) => Text(
+                      cp.path!,
+                      style: TextStyle(
+                        decoration: hover ? TextDecoration.underline : null,
+                      ),
+                    ),
+                    onClick: () => _revealFile(cp.path!),
+                  ),
+                ),
+              ),
+            ],
+          ),
       ],
+    );
+  }
+}
+
+Future<void> _revealFile(String path) async {
+  try {
+    final file = File(path).absolute;
+    if (Platform.isWindows) {
+      await Process.start('explorer.exe', ['/select,', file.path]);
+      return;
+    }
+    if (Platform.isMacOS) {
+      await _runChecked('/usr/bin/open', ['-R', file.path]);
+      return;
+    }
+    if (Platform.isLinux) {
+      try {
+        await _runChecked('gdbus', [
+          'call',
+          '--session',
+          '--dest',
+          'org.freedesktop.FileManager1',
+          '--object-path',
+          '/org/freedesktop/FileManager1',
+          '--method',
+          'org.freedesktop.FileManager1.ShowItems',
+          jsonEncode([file.uri.toString()]),
+          "''",
+        ]);
+        return;
+      } on ProcessException {
+        await _runChecked('xdg-open', [file.parent.path]);
+        return;
+      }
+    }
+  } catch (e) {
+    logger.e(e);
+  }
+}
+
+Future<void> _runChecked(String executable, List<String> arguments) async {
+  final result = await Process.run(executable, arguments);
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      executable,
+      arguments,
+      result.stderr.toString(),
+      result.exitCode,
     );
   }
 }
