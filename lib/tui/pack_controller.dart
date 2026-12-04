@@ -30,6 +30,10 @@ class _SimpleValueListenable extends Listenable {
       listener();
     }
   }
+
+  void dispose() {
+    _listeners.clear();
+  }
 }
 
 class PackController extends _SimpleValueListenable {

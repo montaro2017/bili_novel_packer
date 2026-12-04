@@ -191,8 +191,11 @@ class NovelItem extends StatelessComponent {
         if (progress.path != null)
           Row(
             children: [
-              Text("│"),
-              SizedBox(width: 4),
+              if (hasNext) ...[
+                Text("│"),
+                SizedBox(width: 4),
+              ] else
+                SizedBox(width: 5),
               Flexible(
                 child: Marquee(
                   child: Clickable(

@@ -22,7 +22,7 @@ class _PackerAppState extends State<PackerApp> {
   bool focused = true;
   dynamic errMsg;
   WorkMode mode = .manual;
-  ScrollController scrollController = ScrollController();
+  ScrollController scrollController = AutoScrollController();
   TextEditingController textController = TextEditingController();
   late PackController packController = PackController(
     resolver: (novel, catalog) async {
@@ -43,11 +43,19 @@ class _PackerAppState extends State<PackerApp> {
   void dispose() {
     textController.dispose();
     scrollController.dispose();
+    packController.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+
+    packController.addListener(() {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        scrollController.scrollToEnd();
+      });
+    });
 
     // Windows Terminal v1.25.3133.0
     if (Platform.isWindows) {

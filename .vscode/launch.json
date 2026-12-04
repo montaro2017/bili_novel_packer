@@ -7,7 +7,7 @@
       "request": "launch",
       "program": "bin/cli.dart",
       "cwd": "${workspaceFolder}",
-      "console": "terminal",
+      "console": "externalTerminal",
       "args": []
     },
     {
@@ -18,14 +18,6 @@
       "cwd": "${workspaceFolder}",
       "console": "externalTerminal",
       "args": []
-    },
-    {
-      "name": "当前文件",
-      "type": "dart",
-      "request": "launch",
-      "program": "${file}",
-      "cwd": "${workspaceFolder}",
-      "console": "terminal"
     }
   ]
 }
