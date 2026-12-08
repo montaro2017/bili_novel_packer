@@ -194,8 +194,11 @@ class NovelItem extends StatelessComponent {
               if (hasNext) ...[
                 Text("│"),
                 SizedBox(width: 4),
-              ] else
+                Text("文件："),
+              ] else ...[
                 SizedBox(width: 5),
+                Text("文件："),
+              ],
               Flexible(
                 child: Marquee(
                   child: Clickable(
@@ -254,6 +257,7 @@ class NovelItem extends StatelessComponent {
           Row(
             children: [
               SizedBox(width: 5),
+              Text("文件："),
               Flexible(
                 child: Marquee(
                   child: Clickable(

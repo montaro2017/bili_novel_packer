@@ -94,6 +94,10 @@ dart compile exe bin/main.dart -o ./build/bili_novel_packer.exe
 dart compile exe bin/main.dart -o ./build/bili_novel_packer
 ```
 
+## 致谢
+
+[liuyueyi/quick-chinese-transfer](https://github.com/liuyueyi/quick-chinese-transfer)
+
 ## Star History
 
 [![Star History Chart](https://star-history.dera.page/svg?repos=Montaro2017/bili_novel_packer&type=Date)](https://star-history.dera.page/#Montaro2017/bili_novel_packer&Date)

@@ -14,20 +14,6 @@ class PackVolumeProgress {
   final String? imageUrl;
   final dynamic error;
   final String? path;
-
-  PackVolumeProgress copyWith({
-    PackVolumePhase? phase,
-    Chapter? chapter,
-    String? imageUrl,
-    dynamic error,
-  }) {
-    return PackVolumeProgress(
-      phase: phase ?? this.phase,
-      chapter: chapter ?? this.chapter,
-      imageUrl: imageUrl ?? this.imageUrl,
-      error: error ?? this.error,
-    );
-  }
 }
 
 enum PackVolumePhase {
@@ -52,20 +38,6 @@ class CombineVolumeProgress {
   final Volume? volume;
   final Chapter? chapter;
   final String? path;
-
-  CombineVolumeProgress copyWith({
-    CombineVolumePhase? phase,
-    Chapter? chapter,
-    String? imageUrl,
-    dynamic error,
-  }) {
-    return CombineVolumeProgress(
-      phase: phase ?? this.phase,
-      volume: volume ?? volume,
-      chapter: chapter ?? this.chapter,
-      path: path ?? path,
-    );
-  }
 }
 
 enum CombineVolumePhase {
