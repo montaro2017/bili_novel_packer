@@ -141,6 +141,14 @@ class _PackerAppState extends State<PackerApp> {
                     _toggleWorkMode();
                     return true;
                   }
+                  if (event.logicalKey == LogicalKey.arrowUp) {
+                    scrollController.scrollUp();
+                    return true;
+                  }
+                  if (event.logicalKey == LogicalKey.arrowDown) {
+                    scrollController.scrollDown();
+                    return true;
+                  }
                   if (event.logicalKey == LogicalKey.pageUp) {
                     scrollController.pageUp();
                     return true;
@@ -190,12 +198,14 @@ class _PackerAppState extends State<PackerApp> {
                   children: [
                     Text(
                       mode.label,
-                      style: TextStyle(color: hover ? theme.primary : null),
+                      style: TextStyle(
+                        decoration: hover ? TextDecoration.underline : null,
+                      ),
                     ),
                     Text(
                       "(Tab 切换 | ${mode.desc})",
                       style: TextStyle(
-                        color: hover ? theme.primary : theme.outlineVariant,
+                        color: theme.outlineVariant,
                       ),
                     ),
                   ],
@@ -347,7 +357,7 @@ class _PackerAppState extends State<PackerApp> {
 }
 
 enum WorkMode {
-  manual("手动模式", "每次需手动选择参数"),
+  manual("手动模式", "每次手动选择打包参数"),
   auto("自动模式", "每次自动使用默认参数");
 
   const WorkMode(this.label, this.desc);

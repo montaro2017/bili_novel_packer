@@ -76,8 +76,19 @@ class _SelectChapterOverlayState extends State<SelectChapterOverlay> {
       builder: (hover) => Row(
         mainAxisSize: .min,
         children: [
-          Text(key, style: TextStyle(color: hover ? null : theme.outlineVariant)),
-          Text(desc),
+          Text(
+            key,
+            style: TextStyle(
+              color: hover ? null : theme.outlineVariant,
+              decoration: hover ? TextDecoration.underline : null,
+            ),
+          ),
+          Text(
+            desc,
+            style: TextStyle(
+              decoration: hover ? TextDecoration.underline : null,
+            ),
+          ),
         ],
       ),
     );

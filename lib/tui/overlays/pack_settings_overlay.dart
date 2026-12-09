@@ -172,9 +172,17 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
         children: [
           Text(
             key,
-            style: TextStyle(color: hover ? null : theme.outlineVariant),
+            style: TextStyle(
+              color: hover ? null : theme.outlineVariant,
+              decoration: hover ? TextDecoration.underline : null,
+            ),
           ),
-          Text(desc),
+          Text(
+            desc,
+            style: TextStyle(
+              decoration: hover ? TextDecoration.underline : null,
+            ),
+          ),
         ],
       ),
     );
