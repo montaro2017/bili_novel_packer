@@ -23,7 +23,7 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
   bool addTitle = false;
   bool combineVolume = false;
   ChineseConvert chineseConvert = .none;
-  String? customBookName;
+  String? customTitle;
 
   List<_SettingsField> get fields {
     final builders = <_SettingsField Function(int index)>[
@@ -81,14 +81,16 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       (index) => _InputField(
         label: "覆盖书名",
         desc: "重新设定书名以解决书名太长问题",
-        value: customBookName,
+        value: customTitle,
         focused: focusedIndex == index,
         onRequestFocus: () {
           setState(() => focusedIndex = index);
           return true;
         },
         onValueChanged: (v) {
-          setState(() => customBookName = v);
+          setState(() => customTitle = v);
+        },
+        onSubmitted: () {
           _confirm();
         },
       ),
@@ -213,7 +215,7 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       addTitle: addTitle,
       combineVolume: combineVolume,
       chineseConvert: chineseConvert,
-      customBookName: customBookName
+      customTitle: customTitle,
     );
     component.onConfirm?.call(settings);
   }
@@ -375,7 +377,7 @@ class _SelectorFieldState<T> extends State<_SelectorField<T>> {
       onClick: () {
         component.onValueChanged?.call(option.value);
       },
-      onEnter: () {
+      onMouseIn: () {
         if (_requestFocus()) {
           setState(() {
             hoverIndex = index;
@@ -427,7 +429,10 @@ class _InputField extends _SettingsField<String> {
     super.focused,
     super.onRequestFocus,
     super.onValueChanged,
+    this.onSubmitted,
   });
+
+  final VoidCallback? onSubmitted;
 
   @override
   State<StatefulComponent> createState() => _InputFieldState();
@@ -467,13 +472,16 @@ class _InputFieldState extends State<_InputField> {
                       child: TextField(
                         controller: controller,
                         focused: component.focused,
-                        onKeyEvent: (event) {
-                          if (event.logicalKey == LogicalKey.enter) {
-                            component.onValueChanged?.call(controller.text);
-                            return true;
-                          }
-                          return false;
-                        },
+                        // onKeyEvent: (event) {
+                        //   if (event.logicalKey == LogicalKey.enter) {
+                        //     component.onValueChanged?.call(controller.text);
+                        //     return true;
+                        //   }
+                        //   return false;
+                        // },
+                        onChanged: (value) =>
+                            component.onValueChanged?.call(value),
+                        onSubmitted: (_) => component.onSubmitted?.call(),
                       ),
                     ),
                   ],

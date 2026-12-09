@@ -6,14 +6,14 @@ class Clickable extends StatefulComponent {
   const Clickable({
     required this.builder,
     this.onClick,
-    this.onEnter,
-    this.onExit,
+    this.onMouseIn,
+    this.onMouseOut,
   });
 
   final ClickableBuilder builder;
   final void Function()? onClick;
-  final void Function()? onEnter;
-  final void Function()? onExit;
+  final void Function()? onMouseIn;
+  final void Function()? onMouseOut;
 
   @override
   State<StatefulComponent> createState() => _ClickableState();
@@ -33,13 +33,13 @@ class _ClickableState extends State<Clickable> {
           setState(() {
             hover = true;
           });
-          component.onEnter?.call();
+          component.onMouseIn?.call();
         },
         onExit: (_) {
           setState(() {
             hover = false;
           });
-          component.onExit?.call();
+          component.onMouseOut?.call();
         },
         child: component.builder.call(hover),
       ),

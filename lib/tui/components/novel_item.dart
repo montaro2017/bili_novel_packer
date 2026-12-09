@@ -6,6 +6,7 @@ import 'package:bili_novel_packer/logger.dart';
 import 'package:bili_novel_packer/tui/components/clickable.dart';
 import 'package:bili_novel_packer/tui/components/marquee.dart';
 import 'package:bili_novel_packer/tui/components/spinner.dart';
+import 'package:bili_novel_packer/tui/components/wrap.dart';
 import 'package:bili_novel_packer/tui/pack_controller.dart';
 import 'package:nocterm/nocterm.dart';
 
@@ -214,6 +215,17 @@ class NovelItem extends StatelessComponent {
               ),
             ],
           ),
+        if (progress.error != null)
+          Wrap(
+            children: [
+              SizedBox(width: 5),
+              Text(
+                progress.error!,
+                maxLines: 3,
+                style: TextStyle(color: theme.error),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -270,6 +282,17 @@ class NovelItem extends StatelessComponent {
                     onClick: () => _revealFile(cp.path!),
                   ),
                 ),
+              ),
+            ],
+          ),
+        if (progress.error != null)
+          Wrap(
+            children: [
+              SizedBox(width: 5),
+              Text(
+                progress.error!,
+                maxLines: 3,
+                style: TextStyle(color: theme.error),
               ),
             ],
           ),

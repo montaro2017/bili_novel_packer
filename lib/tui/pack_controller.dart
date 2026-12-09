@@ -113,8 +113,6 @@ class PackController extends _SimpleValueListenable {
     } else {
       await _packCombine(packer, novel, source, progress, volumes, settings);
     }
-    progress.phase = .completed;
-    progress.notify();
     notify();
     return progress;
   }
@@ -158,6 +156,8 @@ class PackController extends _SimpleValueListenable {
         progress.notify();
       }
     }
+    progress.phase = .completed;
+    progress.notify();
   }
 
   Future<void> _packCombine(
@@ -197,6 +197,8 @@ class PackController extends _SimpleValueListenable {
           }
         },
       );
+      progress.phase = .completed;
+      progress.notify();
     } catch (e) {
       progress.phase = .error;
       progress.error = e.toString();
@@ -250,7 +252,7 @@ class VolumeProgress {
 
   int get totalChapters => volume.chapters.length;
 
-  bool get finished => resolvedChapters == totalChapters;
+  bool get finished => !hasErr && resolvedChapters == totalChapters;
 
   bool get hasErr => error != null;
 

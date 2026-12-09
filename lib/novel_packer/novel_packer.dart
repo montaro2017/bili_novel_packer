@@ -29,7 +29,7 @@ class NovelPacker {
     void Function(PackVolumeProgress progress)? onProgress,
   }) async {
     onProgress?.call(PackVolumeProgress(phase: .start));
-    EpubPacker packer = EpubPacker(_getEpubVolumeName(volume));
+    EpubPacker packer = EpubPacker(_getEpubVolumeName(volume, settings));
     _fillEpubVolume(packer, volume, settings);
     if (settings.addTitle) {
       packer.addStylesheet(styleCss());
@@ -80,16 +80,32 @@ class NovelPacker {
     logger.i("EPUB file: ${packer.absolutePath}\n");
   }
 
-  String _getEpubVolumeName(Volume volume) {
-    String title = _sanitizeFileName(volume.catalog.novel.title);
-    String volumeName = _sanitizeFileName(volume.volumeName);
-    if (volumeName == "") {
-      return "$title${Platform.pathSeparator}$title.epub";
+  (String, String) _getEpubVolumeTitle(Volume volume, PackSettings? settings) {
+    var novel = volume.catalog.novel;
+    var novelTitle = novel.title;
+    var volumeName = volume.volumeName;
+    String volumeTitle;
+    if (volumeName.isEmpty) {
+      volumeTitle = novelTitle;
+    } else if (volumeName.startsWith(novelTitle)) {
+      volumeTitle = volumeName;
+    } else {
+      volumeTitle = "$novelTitle $volumeName";
     }
-    if (volumeName.startsWith(title)) {
-      return "$title${Platform.pathSeparator}$volumeName.epub";
+    if (settings != null && settings.customTitle != null) {
+      volumeTitle = volumeTitle.replaceFirst(novelTitle, settings.customTitle!);
+    } else if (settings != null && settings.chineseConvert != .none) {
+      novelTitle = _chineseConvert(novelTitle, settings.chineseConvert);
+      volumeTitle = _chineseConvert(volumeTitle, settings.chineseConvert);
     }
-    return "$title${Platform.pathSeparator}$title $volumeName.epub";
+    return (settings?.customTitle ?? novelTitle, volumeTitle);
+  }
+
+  String _getEpubVolumeName(Volume volume, PackSettings settings) {
+    var (novelTitle, volumeTitle) = _getEpubVolumeTitle(volume, settings);
+    novelTitle = _sanitizeFileName(novelTitle);
+    volumeTitle = _sanitizeFileName(volumeTitle);
+    return "$novelTitle${Platform.pathSeparator}$volumeTitle.epub";
   }
 
   void _fillEpubVolume(
@@ -98,11 +114,11 @@ class NovelPacker {
     PackSettings settings,
   ) {
     var novel = volume.catalog.novel;
-    packer.docTitle = "${volume.catalog.novel.title} ${volume.volumeName}";
-    if (volume.volumeName.startsWith(volume.catalog.novel.title)) {
-      packer.docTitle = volume.volumeName;
-    }
-    packer.docTitle = _chineseConvert(packer.docTitle, settings.chineseConvert);
+    var (_, volumeTitle) = _getEpubVolumeTitle(volume, settings);
+    packer.docTitle = volumeTitle;
+    var (_, originalTitle) = _getEpubVolumeTitle(volume, null);
+    packer.originalTitle = settings.customTitle == null ? null : originalTitle;
+
     packer.creator = _chineseConvert(
       volume.catalog.novel.author,
       settings.chineseConvert,
@@ -140,7 +156,7 @@ class NovelPacker {
   }) async {
     onProgress?.call(CombineVolumeProgress(phase: .start));
 
-    EpubPacker packer = EpubPacker(_getEpubCombineName(novel));
+    EpubPacker packer = EpubPacker(_getEpubCombineName(novel, settings));
     _fillEpubCombine(packer, novel, settings);
 
     Sequence chapterSeq = Sequence();
@@ -230,13 +246,19 @@ class NovelPacker {
     );
   }
 
-  String _getEpubCombineName(Novel novel) {
-    String title = _sanitizeFileName(novel.title);
+  String _getEpubCombineName(Novel novel, PackSettings settings) {
+    String title = _sanitizeFileName(
+      settings.customTitle ??
+          _chineseConvert(novel.title, settings.chineseConvert),
+    );
     return "$title${Platform.pathSeparator}$title.epub";
   }
 
   void _fillEpubCombine(EpubPacker packer, Novel novel, PackSettings settings) {
-    packer.docTitle = _chineseConvert(novel.title, settings.chineseConvert);
+    packer.docTitle =
+        settings.customTitle ??
+        _chineseConvert(novel.title, settings.chineseConvert);
+    packer.originalTitle = settings.customTitle == null ? null : novel.title;
     packer.creator = _chineseConvert(novel.author, settings.chineseConvert);
     packer.source = novel.url;
     packer.publisher = _chineseConvert(

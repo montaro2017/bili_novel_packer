@@ -6,6 +6,7 @@ import 'package:xml/xml.dart';
 class EpubNavigatorXHtml implements EpubNode {
   final XmlBuilder _builder = XmlBuilder();
 
+  late final String docTitle;
   final List<NavPoint> _navPointList = [];
 
   void addNavPoint(NavPoint navPoint) {
@@ -48,7 +49,7 @@ class EpubNavigatorXHtml implements EpubNode {
             "charset": "UTF-8",
           },
         );
-        _builder.element("title", nest: "目录");
+        _builder.element("title", nest: docTitle);
       },
     );
   }
