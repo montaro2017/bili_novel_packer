@@ -17,11 +17,33 @@ class BiliChapterLogResolver {
     String domain,
     Document doc,
   ) async {
-    var script = doc.querySelectorAll("script").where((s) {
-      String? src = s.attributes["src"];
-      Uri? uri = src == null ? null : Uri.tryParse(src);
-      return uri != null && uri.path.split('/').last == 'chapterlog.js';
-    }).firstOrNull;
+    final base = Uri.parse(domain);
+    final scripts = doc
+        .querySelectorAll('script[src]')
+        .map(
+          (s) => Uri.tryParse(s.attributes['src']!),
+        )
+        .whereType<Uri>()
+        .map(base.resolveUri)
+        .toList();
+    // The reading history script now has a generated na  me after json2.js.
+    final generatedName = RegExp(r'^/themes/zhmb/js/[a-zA-Z0-9]+\.js$');
+    final script =
+        scripts
+            .where((uri) => uri.path.endsWith('/chapterlog.js'))
+            .firstOrNull ??
+        scripts
+            .skipWhile((uri) => !uri.path.endsWith('/json2.js'))
+            .skip(1)
+            .where(
+              (uri) =>
+                  (uri.host == base.host ||
+                      uri.host == 'www.bilinovel.net' ||
+                      uri.host == 'bilinovel.net') &&
+                  generatedName.hasMatch(uri.path) &&
+                  !uri.path.endsWith('/readtools.js'),
+            )
+            .firstOrNull;
     if (script == null) {
       return null;
     }
@@ -34,12 +56,11 @@ class BiliChapterLogResolver {
     );
     if (chapterId == null) {
       throw FormatException(
-        'chapterlog.js is present but the chapter ID is missing or invalid',
+        'Missing or invalid chapter ID for $script',
       );
     }
 
-    String jsSrc = script.attributes["src"]!;
-    String scriptUrl = Uri.parse(domain).resolve(jsSrc).toString();
+    String scriptUrl = script.toString();
     BiliChapterLogTemplate template = await _getTemplate(scriptUrl);
     return template.toShuffleParams(chapterId);
   }
@@ -54,12 +75,12 @@ class BiliChapterLogResolver {
       try {
         js = await loadScript(scriptUrl);
       } catch (e) {
-        throw Exception("failed to load chapterlog.js: $scriptUrl, $e");
+        throw Exception("failed to load chapter script: $scriptUrl, $e");
       }
 
       BiliChapterLogTemplate? template = BiliChapterLogTemplate.tryParse(js);
       if (template == null) {
-        throw Exception("failed to parse chapterlog.js: $scriptUrl");
+        throw Exception("failed to parse chapter script: $scriptUrl");
       }
 
       _templateCache[scriptUrl] = template;

@@ -50,6 +50,28 @@ void main() {
     expect(urls, ['https://www.bilinovel.net$src']);
   });
 
+  test('finds the renamed history script on chapter 158365', () async {
+    final urls = <String>[];
+    final resolver = BiliChapterLogResolver(
+      loadScript: (url) async {
+        urls.add(url);
+        return script;
+      },
+    );
+    final params = await resolver.getShuffleParams(
+      'https://bilinovel.net',
+      parse('''
+        <script>var ReadParams={chapterid:'158365'};</script>
+        <script src="/themes/zhmb/js/readtools.js?few8a0"></script>
+        <script src="https://www.bilinovel.net/scripts/json2.js"></script>
+        <script src="/themes/zhmb/js/dthuqf6.js"></script>
+        <script src="/themes/zhmb/js/other.js"></script>
+      '''),
+    );
+    expect(urls, ['https://bilinovel.net/themes/zhmb/js/dthuqf6.js']);
+    expect(params?['seed'], 158365 * 891 + 403);
+  });
+
   test('still parses plain arithmetic expressions', () {
     final template = BiliChapterLogTemplate.tryParse('''
       if (historyIndex >= 0) { history.splice(historyIndex, 1); }
