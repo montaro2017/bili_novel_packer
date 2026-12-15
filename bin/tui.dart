@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:bili_novel_packer/logger.dart';
 import 'package:bili_novel_packer/tui/components/packer_app.dart';
 import 'package:nocterm/nocterm.dart';
 
@@ -10,14 +11,18 @@ Future<void> main() async {
       stdout.hasTerminal &&
       !File(getShellHandlePath()).existsSync();
 
-  await runApp(
-    TuiTheme(
-      data: TuiThemeData.dark,
-      child: Navigator(home: PackerApp()),
-    ),
-    // Linux上退出后输入无回显问题
-    backend: useLinuxTerminalBackend ? _LinuxTerminalBackend() : null,
-  );
+  try {
+    await runApp(
+      TuiTheme(
+        data: TuiThemeData.dark,
+        child: Navigator(home: PackerApp()),
+      ),
+      // Linux上退出后输入无回显问题
+      backend: useLinuxTerminalBackend ? _LinuxTerminalBackend() : null,
+    );
+  } catch (e) {
+    logger.e(e);
+  }
 }
 
 class _LinuxTerminalBackend extends StdioBackend {

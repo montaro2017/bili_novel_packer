@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bili_novel_packer/interceptor/logging_interceptor.dart';
@@ -11,6 +12,7 @@ import 'package:bili_novel_packer/logger.dart';
 import 'package:bili_novel_packer/util/html_util.dart';
 import 'package:bili_novel_packer/util/url_util.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:gbk_codec/gbk_codec.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
@@ -22,7 +24,7 @@ class WenkuNovelSource implements LightNovelSource {
   static final String domain = "https://www.wenku8.net";
 
   static final String userAgent =
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36";
+      "Reqable/3.3.19";
 
   static final Lock lock = Lock();
 
@@ -35,6 +37,7 @@ class WenkuNovelSource implements LightNovelSource {
 
     var headers = {
       "User-Agent": userAgent,
+      "Accept-Encoding": [],
     };
     var options = BaseOptions(
       baseUrl: domain,
@@ -47,6 +50,11 @@ class WenkuNovelSource implements LightNovelSource {
       },
     );
     _dio = Dio(options);
+    (_dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
+      return HttpClient()..findProxy = (_) {
+        return "PROXY localhost:8888";
+      };
+    };
     _dio.interceptors.add(RateLimitInterceptor(20, Duration(minutes: 1)));
     _dio.interceptors.add(
       RetryInterceptor(dio: _dio, delay: Duration(seconds: 3)),
