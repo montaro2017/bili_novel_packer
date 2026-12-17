@@ -41,7 +41,7 @@ class _SelectChapterOverlayState extends State<SelectChapterOverlay> {
   ) {
     return Wrap(
       alignment: .center,
-      spacing: 2,
+      spacing: const SizedBox(width: 2, height: 0),
       crossAxisAlignment: .center,
       children: [
         _helpHint("↑/↓: ", "导航"),

@@ -7,6 +7,7 @@ import 'package:bili_novel_packer/tui/components/clickable.dart';
 import 'package:bili_novel_packer/tui/components/novel_item.dart';
 import 'package:bili_novel_packer/const.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
+import 'package:bili_novel_packer/tui/components/wrap.dart';
 import 'package:bili_novel_packer/tui/overlays/pack_settings_overlay.dart';
 import 'package:bili_novel_packer/tui/overlays/select_chapter_overlay.dart';
 import 'package:bili_novel_packer/tui/pack_controller.dart';
@@ -134,7 +135,6 @@ class _PackerAppState extends State<PackerApp> {
             Expanded(
               child: TextField(
                 controller: textController,
-                // showCursor: false,
                 focused: focused,
                 onKeyEvent: (event) {
                   if (event.logicalKey == LogicalKey.tab) {
@@ -181,36 +181,81 @@ class _PackerAppState extends State<PackerApp> {
         // 状态栏
         Padding(
           padding: EdgeInsets.only(left: 3),
-          child: Row(
+          child: Wrap(
+            spacing: Text(
+              " · ",
+              style: TextStyle(
+                color: theme.outlineVariant,
+              ),
+            ),
             children: [
               ListenableBuilder(
                 listenable: packController,
-                builder: (_, _) => Text(status.label),
-              ),
-              Text(
-                "($numberOfQueues 在队列)",
-                style: TextStyle(color: theme.outlineVariant),
-              ),
-              Text(" · "),
-              Clickable(
-                onClick: _toggleWorkMode,
-                builder: (hover) => Row(
-                  children: [
-                    Text(
-                      mode.label,
-                      style: TextStyle(
-                        decoration: hover ? TextDecoration.underline : null,
+                builder: (_, _) => RichText(
+                  text: TextSpan(
+                    children: [
+                      TextSpan(text: status.label),
+                      TextSpan(
+                        text: "($numberOfQueues 在队列)",
+                        style: TextStyle(color: theme.outlineVariant),
                       ),
-                    ),
-                    Text(
-                      "(Tab 切换 | ${mode.desc})",
-                      style: TextStyle(
-                        color: theme.outlineVariant,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
+
+              Clickable(
+                onClick: () {
+                  _toggleWorkMode();
+                },
+                builder: (hover) => RichText(
+                  text: TextSpan(
+                    children: [
+                      TextSpan(
+                        text: "Tab: ",
+                        style: TextStyle(
+                          color: hover ? null : theme.outlineVariant,
+                          decoration: hover ? TextDecoration.underline : null,
+                        ),
+                      ),
+                      TextSpan(
+                        text: mode.label,
+                        style: TextStyle(
+                          decoration: hover ? TextDecoration.underline : null,
+                        ),
+                      ),
+                      TextSpan(
+                        text: "(${mode.desc})",
+                        style: TextStyle(
+                          color: theme.outlineVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Clickable(
+              //   builder: (hover) => RichText(
+              //     text: TextSpan(
+              //       children: [
+              //         TextSpan(
+              //           text: "Ctrl + P: ",
+              //           style: TextStyle(
+              //             color: hover ? null : theme.outlineVariant,
+              //             decoration: hover ? TextDecoration.underline : null,
+              //           ),
+              //         ),
+              //         TextSpan(
+              //           text: "系统代理",
+              //           style: TextStyle(
+              //             decoration: hover ? TextDecoration.underline : null,
+              //           ),
+              //         ),
+              //       ],
+              //     ),
+              //   ),
+              // ),
             ],
           ),
         ),

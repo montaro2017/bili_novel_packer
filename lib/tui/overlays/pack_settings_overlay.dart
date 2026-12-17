@@ -137,7 +137,7 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
     BuildContext context,
   ) {
     return Wrap(
-      spacing: 2,
+      spacing: const SizedBox(width: 2, height: 0),
       alignment: WrapAlignment.center,
       children: [
         _helpHint("↑↓←→: ", "导航"),

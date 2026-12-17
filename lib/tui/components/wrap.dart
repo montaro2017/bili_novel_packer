@@ -26,15 +26,15 @@ class WrapParentData extends BoxParentData {}
 class Wrap extends RenderObjectComponent {
   const Wrap({
     super.key,
-    this.spacing = 0.0,
+    this.spacing = const SizedBox(width: 0, height: 0),
     this.runSpacing = 0.0,
     this.alignment = WrapAlignment.start,
     this.crossAxisAlignment = WrapCrossAxisAlignment.start,
-    this.children = const [],
-  });
+    List<Component> children = const [],
+  }) : _items = children;
 
-  /// 同一行内相邻子项的水平间距。
-  final double spacing;
+  /// 同一行内相邻子项的分隔组件，换行处不显示。
+  final Component spacing;
 
   /// 相邻两行之间的垂直间距。
   final double runSpacing;
@@ -45,20 +45,26 @@ class Wrap extends RenderObjectComponent {
   /// 每行内子项沿交叉轴（垂直）的对齐方式。
   final WrapCrossAxisAlignment crossAxisAlignment;
 
-  final List<Component> children;
+  final List<Component> _items;
+
+  // Nocterm 通过 children 挂载组件，每个间隔拥有独立的渲染对象。
+  List<Component> get children => [
+    for (var i = 0; i < _items.length; i++) ...[
+      if (i > 0) spacing,
+      _items[i],
+    ],
+  ];
 
   @override
   RenderObject createRenderObject(BuildContext context) => RenderWrap(
-        spacing: spacing,
-        runSpacing: runSpacing,
-        alignment: alignment,
-        crossAxisAlignment: crossAxisAlignment,
-      );
+    runSpacing: runSpacing,
+    alignment: alignment,
+    crossAxisAlignment: crossAxisAlignment,
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderWrap renderObject) {
     renderObject
-      ..spacing = spacing
       ..runSpacing = runSpacing
       ..alignment = alignment
       ..crossAxisAlignment = crossAxisAlignment;
@@ -72,22 +78,14 @@ class Wrap extends RenderObjectComponent {
 class RenderWrap extends RenderObject
     with ContainerRenderObjectMixin<RenderObject> {
   RenderWrap({
-    required double spacing,
     required double runSpacing,
     required WrapAlignment alignment,
     required WrapCrossAxisAlignment crossAxisAlignment,
-  })  : _spacing = spacing,
-        _runSpacing = runSpacing,
-        _alignment = alignment,
-        _crossAxisAlignment = crossAxisAlignment;
+  }) : _runSpacing = runSpacing,
+       _alignment = alignment,
+       _crossAxisAlignment = crossAxisAlignment;
 
-  double _spacing;
-  double get spacing => _spacing;
-  set spacing(double value) {
-    if (_spacing == value) return;
-    _spacing = value;
-    markNeedsLayout();
-  }
+  final _visible = <RenderObject>[];
 
   double _runSpacing;
   double get runSpacing => _runSpacing;
@@ -122,6 +120,7 @@ class RenderWrap extends RenderObject
 
   @override
   void performLayout() {
+    _visible.clear();
     if (children.isEmpty) {
       size = constraints.constrain(Size.zero);
       return;
@@ -146,16 +145,22 @@ class RenderWrap extends RenderObject
     final List<List<RenderObject>> runs = <List<RenderObject>>[];
     List<RenderObject> run = <RenderObject>[];
     double runWidth = 0;
-    for (final child in children) {
-      final double w = child.size.width;
-      final double needed = run.isEmpty ? w : runWidth + _spacing + w;
-      if (run.isNotEmpty && maxWidth.isFinite && needed > maxWidth) {
-        runs.add(run);
-        run = <RenderObject>[];
-        runWidth = 0;
+    // 奇数位是分隔组件，只有与后一项能同时放下时才加入当前行。
+    for (var i = 0; i < children.length; i += 2) {
+      final child = children[i];
+      if (i > 0) {
+        final separator = children[i - 1];
+        if (runWidth + separator.size.width + child.size.width > maxWidth) {
+          runs.add(run);
+          run = <RenderObject>[];
+          runWidth = 0;
+        } else {
+          run.add(separator);
+          runWidth += separator.size.width;
+        }
       }
-      runWidth = run.isEmpty ? w : runWidth + _spacing + w;
       run.add(child);
+      runWidth += child.size.width;
     }
     if (run.isNotEmpty) runs.add(run);
 
@@ -170,7 +175,7 @@ class RenderWrap extends RenderObject
         rh = math.max(rh, child.size.height);
         rw += child.size.width;
       }
-      rw += _spacing * (run.length - 1);
+      _visible.addAll(run);
       runHeights.add(rh);
       runWidths.add(rw);
       totalHeight += rh;
@@ -193,6 +198,7 @@ class RenderWrap extends RenderObject
 
       double x = 0;
       double betweenSpace = 0;
+      final count = (run.length + 1) ~/ 2;
       switch (_alignment) {
         case WrapAlignment.start:
           break;
@@ -203,14 +209,14 @@ class RenderWrap extends RenderObject
           x = freeX / 2;
           break;
         case WrapAlignment.spaceBetween:
-          betweenSpace = run.length > 1 ? freeX / (run.length - 1) : 0;
+          betweenSpace = count > 1 ? freeX / (count - 1) : 0;
           break;
         case WrapAlignment.spaceAround:
-          betweenSpace = run.isNotEmpty ? freeX / run.length : 0;
+          betweenSpace = freeX / count;
           x = betweenSpace / 2;
           break;
         case WrapAlignment.spaceEvenly:
-          betweenSpace = run.isNotEmpty ? freeX / (run.length + 1) : 0;
+          betweenSpace = freeX / (count + 1);
           x = betweenSpace;
           break;
       }
@@ -229,7 +235,7 @@ class RenderWrap extends RenderObject
             break;
         }
         pd.offset = Offset(x, y + childY);
-        x += child.size.width + _spacing + betweenSpace;
+        x += child.size.width + betweenSpace / 2;
       }
 
       y += rh + _runSpacing;
@@ -239,7 +245,7 @@ class RenderWrap extends RenderObject
   @override
   void paint(TerminalCanvas canvas, Offset offset) {
     super.paint(canvas, offset);
-    for (final child in children) {
+    for (final child in _visible) {
       final WrapParentData pd = child.parentData as WrapParentData;
       child.paintWithContext(canvas, offset + pd.offset);
     }
@@ -247,7 +253,7 @@ class RenderWrap extends RenderObject
 
   @override
   bool hitTestChildren(HitTestResult result, {required Offset position}) {
-    for (final child in children.reversed) {
+    for (final child in _visible.reversed) {
       final WrapParentData pd = child.parentData as WrapParentData;
       if (child.hitTest(result, position: position - pd.offset)) {
         return true;

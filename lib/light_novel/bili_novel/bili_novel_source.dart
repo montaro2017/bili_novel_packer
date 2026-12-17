@@ -126,7 +126,7 @@ class BiliNovelSource implements LightNovelSource {
   final String name = "哔哩轻小说";
 
   @override
-  final String sourceUrl = "https://www.bilinovel.com";
+  final String sourceUrl = "https://www.bilinovel.net";
 
   @override
   Future<Novel> getNovel(String url) async {
@@ -407,6 +407,12 @@ class BiliNovelSource implements LightNovelSource {
       nextChapterUrl: navigation.nextChapterUrl,
     );
   }
+
+  // bool _isTruncated(Element content) {
+  //   var ps = content.querySelectorAll("p");
+  //   var imgs = content.querySelectorAll("img");
+  //   return ps.length < 3;
+  // }
 
   String? _getChapterPageTitle(String url, Document doc) {
     if (url.contains("_")) {
