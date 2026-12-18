@@ -20,19 +20,32 @@
 轻小说打包器，可以将支持的轻小说网站中的小说打包成EPUB格式，包含插图和目录。
 
 ### 目前支持的轻小说网站
- - [哔哩轻小说](https://www.linovelib.com)
- - [轻小说文库](https://www.wenku8.net/login.php)
+
+- [哔哩轻小说](https://www.linovelib.com)
+- [轻小说文库](https://www.wenku8.net/login.php)
 
 ## 下载
 
 [GitHub Release](https://github.com/Montaro2017/bili_novel_packer/releases)
 
-## 使用
-双击exe或者使用命令提示符都可。
+目前分为tui和cli两个版本，区别如下：
 
-![01](./images/img.png)
+### TUI
 
-![02](./images/img_1.png)
+交互式命令行（支持鼠标操作），建议Windows 10(使用 Windows Terminal运行)或Windows 11及以上。
+
+![](./images/tui-1.png)
+![](./images/tui-2.png)
+![](./images/tui-3.png)
+![](./images/tui-4.png)
+
+
+### CLI
+
+普通命令行，兼容性更强，建议Windows 10及以下。
+
+![](./images/cli-1.png)
+![](./images/cli-2.png)
 
 
 ### 多看阅读
@@ -81,22 +94,26 @@
 由于Dart暂不支持交叉编译，因此仅提供windows版本的编译产物，如需在其他系统上使用，请自行下载编译。
 
 ### windows
+
 执行目录下的[**compile.bat**](./compile.bat)即可。
 
 或者执行
+
 ```
 dart compile exe bin/main.dart -o ./build/bili_novel_packer.exe
 ```
 
 ### 其他系统
+
 同windows，修改打包后的文件名即可
+
 ```
 dart compile exe bin/main.dart -o ./build/bili_novel_packer
 ```
 
 ## 致谢
 
-[liuyueyi/quick-chinese-transfer](https://github.com/liuyueyi/quick-chinese-transfer)
+- 繁简转换：[liuyueyi/quick-chinese-transfer](https://github.com/liuyueyi/quick-chinese-transfer)
 
 ## Star History
 
