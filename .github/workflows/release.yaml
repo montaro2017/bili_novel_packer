@@ -18,15 +18,15 @@ jobs:
           - target: Windows
             os: windows-latest
             artifact_name: release-Windows
-            artifact_path: ./*-windows.exe
+            artifact_path: ./*-windows-*.exe
           - target: Linux
             os: ubuntu-latest
             artifact_name: release-Linux
-            artifact_path: ./*-linux
+            artifact_path: ./*-linux-*
           - target: MacOS
             os: macos-latest
             artifact_name: release-MacOS
-            artifact_path: ./*-macos
+            artifact_path: ./*-macos-*
     outputs:
       version: ${{ steps.get_version.outputs.version }}
       date: ${{ steps.get_version.outputs.date}}
@@ -65,21 +65,21 @@ jobs:
       - name: Build MacOS
         if: matrix.target == 'MacOS'
         run: |
-          dart compile exe bin/${{ matrix.edition }}.dart -o ./bili_novel_packer-${{ steps.get_version.outputs.version }}-${{ matrix.edition }}-arm64-macos
+          dart compile exe bin/${{ matrix.edition }}.dart -o ./bili_novel_packer-${{ steps.get_version.outputs.version }}-arm64-macos-${{ matrix.edition }}
 
       # Build Windows
       - name: Build Windows
         if: matrix.target == 'Windows'
         run: |
-          dart compile exe bin/${{ matrix.edition }}.dart -o ./bili_novel_packer-${{ steps.get_version.outputs.version }}-${{ matrix.edition }}-x86_64-windows.exe
+          dart compile exe bin/${{ matrix.edition }}.dart -o ./bili_novel_packer-${{ steps.get_version.outputs.version }}-x86_64-windows-${{ matrix.edition }}.exe
 
       # Build Linux
       - name: Build Linux
         if: matrix.target == 'Linux'
         run: |
-          dart compile exe --target-os=linux --target-arch=x64 --output=./bili_novel_packer-${{ steps.get_version.outputs.version }}-${{ matrix.edition }}-x86_64-linux ./bin/${{ matrix.edition }}.dart
-          dart compile exe --target-os=linux --target-arch=arm64 --output=./bili_novel_packer-${{ steps.get_version.outputs.version }}-${{ matrix.edition }}-arm64-linux ./bin/${{ matrix.edition }}.dart
-          dart compile exe --target-os=linux --target-arch=riscv64 --output=./bili_novel_packer-${{ steps.get_version.outputs.version }}-${{ matrix.edition }}-riscv64-linux ./bin/${{ matrix.edition }}.dart
+          dart compile exe --target-os=linux --target-arch=x64 --output=./bili_novel_packer-${{ steps.get_version.outputs.version }}-x86_64-linux-${{ matrix.edition }} ./bin/${{ matrix.edition }}.dart
+          dart compile exe --target-os=linux --target-arch=arm64 --output=./bili_novel_packer-${{ steps.get_version.outputs.version }}-arm64-linux-${{ matrix.edition }} ./bin/${{ matrix.edition }}.dart
+          dart compile exe --target-os=linux --target-arch=riscv64 --output=./bili_novel_packer-${{ steps.get_version.outputs.version }}-riscv64-linux-${{ matrix.edition }} ./bin/${{ matrix.edition }}.dart
 
       # Upload Artifacts
       - name: Upload Artifacts
@@ -134,6 +134,28 @@ jobs:
           artifactErrorsFailBuild: true
           replacesArtifacts: true
           prerelease: true
+
+      - name: Remove superseded CLI and TUI filenames
+        if: github.ref_name == 'v0.3.0-alpha'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")
+          prefix="bili_novel_packer-${GITHUB_REF_NAME#v}-"
+          for platform in x86_64-windows x86_64-linux arm64-linux riscv64-linux arm64-macos; do
+            ext=""
+            if [[ $platform == *-windows ]]; then ext=".exe"; fi
+            for edition in cli tui; do
+              old="$prefix$edition-$platform$ext"
+              new="$prefix$platform-$edition$ext"
+              jq -e --arg name "$new" 'any(.assets[]; .name == $name and .state == "uploaded" and .size > 0)' <<< "$release" >/dev/null
+              id=$(jq -r --arg name "$old" '.assets[] | select(.name == $name) | .id' <<< "$release")
+              if [[ -n $id ]]; then
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+              fi
+            done
+          done
 
       - name: Prepare Gitee release notes
         id: gitee_notes
