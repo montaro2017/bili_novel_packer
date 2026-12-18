@@ -59,7 +59,7 @@ class NovelItem extends StatelessComponent {
               ? Row(
                   children: [
                     Flexible(
-                      flex: 2,
+                      flex: 3,
                       child: Marquee(
                         child: Text(_novel!.title),
                       ),

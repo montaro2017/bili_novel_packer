@@ -38,63 +38,40 @@ class Marquee extends StatefulComponent {
 }
 
 class _MarqueeState extends State<Marquee> {
-  static const Duration _interval = Duration(milliseconds: 100);
-
-  double _offset = 0;
-  Timer? _timer;
-  int? _frameId;
-
   bool get _active =>
       component.marquee && component.direction == Axis.horizontal;
+
+  double get _offset =>
+      _active ? (_MarqueeClock.seconds * component.speed).floorToDouble() : 0;
 
   @override
   void initState() {
     super.initState();
-    _syncTimer();
+    if (_active) _MarqueeClock.add(this);
   }
 
   @override
   void didUpdateComponent(covariant Marquee oldComponent) {
     super.didUpdateComponent(oldComponent);
-    if (!_active) {
-      _offset = 0;
+    if (_active) {
+      _MarqueeClock.add(this);
+    } else {
+      _MarqueeClock.remove(this);
     }
-    _syncTimer();
   }
 
   @override
   void dispose() {
-    _stopTimer();
+    _MarqueeClock.remove(this);
     super.dispose();
   }
 
-  void _syncTimer() {
-    if (_active) {
-      _timer ??= Timer.periodic(_interval, _tick);
-    } else {
-      _stopTimer();
+  void _advance(double previousSeconds) {
+    if (mounted &&
+        _active &&
+        (previousSeconds * component.speed).floor() != _offset) {
+      setState(() {});
     }
-  }
-
-  void _stopTimer() {
-    _timer?.cancel();
-    _timer = null;
-    if (_frameId != null) {
-      SchedulerBinding.instance.cancelFrameCallbackWithId(_frameId!);
-      _frameId = null;
-    }
-  }
-
-  void _tick(Timer _) {
-    // 与 Spinner 相同：把定时器 tick 合并到同一帧，避免每 tick 重排一次。
-    if (_frameId != null) return;
-    _frameId = SchedulerBinding.instance.scheduleFrameCallback((_) {
-      _frameId = null;
-      if (!mounted) return;
-      setState(() {
-        _offset += component.speed * _interval.inMilliseconds / 1000;
-      });
-    });
   }
 
   @override
@@ -105,6 +82,47 @@ class _MarqueeState extends State<Marquee> {
       offset: _offset,
       gap: component.gap,
     );
+  }
+}
+
+/// 所有跑马灯共用同一帧的时间，新加入的实例立即跟上当前进度。
+class _MarqueeClock {
+  static final _states = <_MarqueeState>{};
+  static final _watch = Stopwatch();
+  static Timer? _timer;
+  static int? _frameId;
+  static double seconds = 0;
+
+  static void add(_MarqueeState state) {
+    if (!_states.add(state) || _states.length > 1) return;
+    _watch.start();
+    _timer = Timer.periodic(const Duration(milliseconds: 100), _tick);
+  }
+
+  static void remove(_MarqueeState state) {
+    if (!_states.remove(state) || _states.isNotEmpty) return;
+    _timer?.cancel();
+    _timer = null;
+    if (_frameId != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(_frameId!);
+      _frameId = null;
+    }
+    _watch
+      ..stop()
+      ..reset();
+    seconds = 0;
+  }
+
+  static void _tick(Timer _) {
+    if (_frameId != null) return;
+    _frameId = SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _frameId = null;
+      final previous = seconds;
+      seconds = _watch.elapsedMicroseconds / Duration.microsecondsPerSecond;
+      for (final state in _states.toList()) {
+        state._advance(previous);
+      }
+    });
   }
 }
 
@@ -126,7 +144,9 @@ class _MarqueeViewport extends SingleChildRenderObjectComponent {
 
   @override
   void updateRenderObject(
-      BuildContext context, _RenderMarqueeViewport renderObject) {
+    BuildContext context,
+    _RenderMarqueeViewport renderObject,
+  ) {
     renderObject
       ..enabled = enabled
       ..offset = offset
@@ -140,9 +160,9 @@ class _RenderMarqueeViewport extends RenderObject
     required bool enabled,
     required double offset,
     required int gap,
-  })  : _enabled = enabled,
-        _offset = offset,
-        _gap = gap;
+  }) : _enabled = enabled,
+       _offset = offset,
+       _gap = gap;
 
   bool _enabled;
   bool get enabled => _enabled;
