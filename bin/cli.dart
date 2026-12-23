@@ -1,21 +1,12 @@
-import 'package:bili_novel_packer/console/console.dart';
-import 'package:bili_novel_packer/console/prompt.dart';
-import 'package:bili_novel_packer/console/selector.dart';
+import 'package:bili_novel_packer/cli/console.dart';
+import 'package:bili_novel_packer/cli/prompt.dart';
+import 'package:bili_novel_packer/cli/selector.dart';
+import 'package:bili_novel_packer/const.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
-import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel_source.dart';
-import 'package:bili_novel_packer/light_novel/wenku_novel/wenku_novel_source.dart';
 import 'package:bili_novel_packer/logger.dart';
-import 'package:bili_novel_packer/novel_packer.dart';
-import 'package:bili_novel_packer/pack_option.dart';
-
-const String gitUrl = "https://github.com/Montaro2017/bili_novel_packer";
-const String version = "0.2.52";
-
-List<LightNovelSource> sources = [
-  BiliNovelSource(),
-  WenkuNovelSource(),
-];
+import 'package:bili_novel_packer/novel_packer/novel_packer.dart';
+import 'package:bili_novel_packer/pack_settings.dart';
 
 void main(List<String> args) async {
   printWelcome();
@@ -53,29 +44,28 @@ Future<void> start() async {
 
 Future<void> runOne(String url, LightNovelSource source, bool manual) async {
   logger.i("URL: $url");
-
   console.writeLine("正在加载数据...");
   var novel = await source.getNovel(url);
   logger.i(novel);
   printNovelDetail(novel);
   var catalog = await source.getNovelCatalog(novel);
-  PackOption option;
-  bool combineVolume;
+  List<Volume> volumes;
+  PackSettings settings;
   if (manual) {
-    (option, combineVolume) = readPackOption(catalog);
+    (volumes, settings) = readPackOption(catalog);
   } else {
-    option = PackOption.all(
-      addChapterTitle: false,
-      selectedVolumes: catalog.volumes,
+    volumes = catalog.volumes;
+    settings = PackSettings(
+      addTitle: false,
+      combineVolume: false,
     );
-    combineVolume = false;
   }
-  logger.i("option: $option, combineVolume: $combineVolume");
+  logger.i("settings: $settings");
   await pack(
     source: source,
     novel: novel,
-    option: option,
-    combineVolume: combineVolume,
+    volumes: volumes,
+    settings: settings,
   );
 }
 
@@ -109,7 +99,7 @@ List<(String, LightNovelSource)> readUrlSource() {
     for (var url in inputs) {
       url = url.trim();
       if (url.isEmpty) continue;
-      var s = detectSource(url);
+      var s = LightNovelSource.detectSource(url);
       if (s == null) {
         console.writeLine("不支持的URL: $url\n");
         err = true;
@@ -122,31 +112,21 @@ List<(String, LightNovelSource)> readUrlSource() {
   } while (true);
 }
 
-LightNovelSource? detectSource(String url) {
-  for (var source in sources) {
-    if (source.supportUrl(url)) {
-      return source;
-    }
-  }
-  return null;
-}
-
 void printNovelDetail(Novel novel) {
   console.writeLine();
   console.write(novel.toString());
   console.writeLine();
 }
 
-(PackOption, bool) readPackOption(Catalog catalog) {
-  var option = PackOption();
+(List<Volume>, PackSettings) readPackOption(Catalog catalog) {
   var combineVolume = false;
-  option.selectedVolumes = Selector(
+  var selectedVolumes = Selector(
     options: catalog.volumes,
     message: "请选择要下载的分卷: ",
     suffix: "选择全部\n",
   ).selectMany();
 
-  if (option.selectedVolumes.length > 1) {
+  if (selectedVolumes.length > 1) {
     console.writeLine();
     combineVolume = Prompt(
       "是否合并选择的分卷为一个文件? ",
@@ -155,29 +135,62 @@ void printNovelDetail(Novel novel) {
   }
 
   console.writeLine();
-  option.addChapterTitle = Prompt(
+
+  var addChapterTitle = Prompt(
     "是否在每章开头添加章节标题? ",
     defaultValue: false,
   ).prompt();
   console.writeLine();
-  return (option, combineVolume);
+  var settings = PackSettings(
+    addTitle: addChapterTitle,
+    combineVolume: combineVolume,
+  );
+  return (selectedVolumes, settings);
 }
 
 Future<void> pack({
   required LightNovelSource source,
   required Novel novel,
-  required PackOption option,
-  required bool combineVolume,
+  required List<Volume> volumes,
+  required PackSettings settings,
 }) async {
-  if (combineVolume && option.selectedVolumes.length <= 1) {
-    combineVolume = false;
-  }
   var packer = NovelPacker(source);
-  if (combineVolume) {
-    await packer.packCombine(source: source, novel: novel, option: option);
+  if (settings.combineVolume) {
+    await packer.packCombine(
+      source: source,
+      novel: novel,
+      volumes: volumes,
+      settings: settings,
+      onProgress: (p) {
+        if (p.phase == .resolvingVolume) {
+          logger.i("开始处理: ${p.volume!.volumeName}");
+          console.writeLine("正在处理: ${p.volume!.volumeName}");
+        } else if (p.phase == .resolvedVolume) {
+          logger.i("处理完成: ${p.volume!.volumeName}");
+        } else if (p.phase == .completed) {
+          logger.i("EPUB file: ${p.path}");
+          console.writeLine("打包完成: ${p.path}");
+          console.writeLine();
+        }
+      },
+    );
   } else {
-    for (var volume in option.selectedVolumes) {
-      await packer.packVolume(source: source, volume: volume, option: option);
+    for (var volume in volumes) {
+      await packer.packVolume(
+        source: source,
+        volume: volume,
+        settings: settings,
+        onProgress: (p) {
+          if (p.phase == .start) {
+            logger.i("开始打包 ${volume.volumeName}");
+            console.writeLine("开始打包 ${volume.volumeName}...");
+          } else if (p.phase == .completed) {
+            logger.i("EPUB file: ${p.path}");
+            console.writeLine("打包完成: ${p.path}");
+            console.writeLine();
+          }
+        },
+      );
     }
   }
 }

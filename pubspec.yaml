@@ -1,6 +1,6 @@
 name: bili_novel_packer
 description: A sample command-line application.
-version: 0.2.52
+version: 0.3.0-alpha
 
 environment:
   sdk: '>=3.11.0 <4.0.0'
@@ -12,6 +12,7 @@ dependencies:
   archive: ^4.0.9
   fast_gbk: ^1.0.0
   html: ^0.15.4
+  image: ^4.12.0
   intl: ^0.20.2
   logger: ^2.4.0
   path: ^1.8.3
@@ -20,3 +21,4 @@ dependencies:
   xml: ^7.0.1
   dio: ^5.9.0
   gbk_codec: ^0.4.0
+  nocterm: ^0.9.0

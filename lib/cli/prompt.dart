@@ -1,4 +1,4 @@
-import 'package:bili_novel_packer/console/selector.dart';
+import 'package:bili_novel_packer/cli/selector.dart';
 
 const String _yes = "是";
 const String _no = "否";

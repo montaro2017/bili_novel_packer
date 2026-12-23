@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "CLI",
+      "type": "dart",
+      "request": "launch",
+      "program": "bin/cli.dart",
+      "cwd": "${workspaceFolder}",
+      "console": "externalTerminal",
+      "args": []
+    },
+    {
+      "name": "TUI",
+      "type": "dart",
+      "request": "launch",
+      "program": "bin/tui.dart",
+      "cwd": "${workspaceFolder}",
+      "console": "externalTerminal",
+      "args": []
+    }
+  ]
+}

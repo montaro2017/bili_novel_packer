@@ -17,11 +17,20 @@ import 'package:dio/dio.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
 
+final _textRateLimitInterceptor = RateLimitInterceptor(
+  15,
+  Duration(minutes: 1),
+);
+final _imageRateLimitInterceptor = RateLimitInterceptor(
+  10,
+  Duration(minutes: 1),
+);
+
 class BiliNovelSource implements LightNovelSource {
   static final RegExp _exp = RegExp(
     "(?:https?://[^/]*?(?:linovelib\\.com|bilinovel\\.(?:com|net)))/(?:novel|download)/(\\d+)",
   );
-  static String baseUrl = "https://www.bilinovel.net";
+  String _baseUrl = "https://www.bilinovel.net";
 
   static final String userAgent =
       "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
@@ -48,14 +57,23 @@ class BiliNovelSource implements LightNovelSource {
       );
 
   BiliNovelSource() {
-    var options = _createBaseOptions(baseUrl);
+    var options = _createBaseOptions(_baseUrl);
     _dio = _createTextDio(options);
     _imageDio = _createImageDio(options);
   }
 
-  void _updateBaseUrl(String newBaseUrl) {
-    _dio.options.baseUrl = newBaseUrl;
+  String get baseUrl => _baseUrl;
+
+  set baseUrl(String newBaseUrl) {
+    _baseUrl = newBaseUrl.startsWith("http")
+        ? newBaseUrl
+        : "https://$newBaseUrl";
+    _dio.options.baseUrl = _baseUrl;
   }
+
+  // void _updateBaseUrl(String newBaseUrl) {
+  //   _dio.options.baseUrl = newBaseUrl;
+  // }
 
   BaseOptions _createBaseOptions(String baseUrl) {
     baseUrl = baseUrl.startsWith("http") ? baseUrl : "https://$baseUrl";
@@ -80,13 +98,11 @@ class BiliNovelSource implements LightNovelSource {
 
   Dio _createTextDio(BaseOptions options) {
     var dio = Dio(options);
-    dio.interceptors.add(RateLimitInterceptor(15, Duration(minutes: 1)));
+    dio.interceptors.add(_textRateLimitInterceptor);
     dio.interceptors.add(
-      BiliNovelRedirectInterceptor((redirectDomain) {
-       var newBaseUrl = redirectDomain.startsWith("http")? redirectDomain : "https://$redirectDomain";
-       baseUrl = newBaseUrl;
-        _updateBaseUrl(newBaseUrl);
-      }),
+      BiliNovelRedirectInterceptor(
+        (redirectDomain) => baseUrl = redirectDomain,
+      ),
     );
     dio.interceptors.add(LoggingInterceptor(printer: logger.i));
     dio.interceptors.add(
@@ -98,7 +114,7 @@ class BiliNovelSource implements LightNovelSource {
 
   Dio _createImageDio(BaseOptions options) {
     var dio = Dio(options.copyWith(responseType: ResponseType.bytes));
-    dio.interceptors.add(RateLimitInterceptor(10, Duration(minutes: 1)));
+    dio.interceptors.add(_imageRateLimitInterceptor);
     dio.interceptors.add(LoggingInterceptor(printer: logger.i));
     dio.interceptors.add(
       RetryInterceptor(dio: dio, delay: Duration(seconds: 3)),
@@ -110,12 +126,12 @@ class BiliNovelSource implements LightNovelSource {
   final String name = "哔哩轻小说";
 
   @override
-  final String sourceUrl = "https://www.bilinovel.com";
+  final String sourceUrl = "https://www.bilinovel.net";
 
   @override
   Future<Novel> getNovel(String url) async {
     String id = _getId(url);
-    String actualUrl = "$baseUrl/novel/$id.html";
+    String actualUrl = "$_baseUrl/novel/$id.html";
     String html = (await _dio.get(actualUrl)).toString();
     try {
       return _parseNovel(actualUrl, id, parse(html));
@@ -250,7 +266,7 @@ class BiliNovelSource implements LightNovelSource {
     if (href == null || href.contains("javascript")) {
       return null;
     }
-    return "$baseUrl$href";
+    return "$_baseUrl$href";
   }
 
   @override
@@ -367,8 +383,8 @@ class BiliNovelSource implements LightNovelSource {
   }
 
   @override
-  bool supportUrl(String url) {
-    return _exp.hasMatch(url);
+  (bool, String?) supportUrl(String url) {
+    return (_exp.hasMatch(url), null);
   }
 
   /// 获取章节一页内容
@@ -391,6 +407,12 @@ class BiliNovelSource implements LightNovelSource {
       nextChapterUrl: navigation.nextChapterUrl,
     );
   }
+
+  // bool _isTruncated(Element content) {
+  //   var ps = content.querySelectorAll("p");
+  //   var imgs = content.querySelectorAll("img");
+  //   return ps.length < 3;
+  // }
 
   String? _getChapterPageTitle(String url, Document doc) {
     if (url.contains("_")) {
@@ -425,17 +447,17 @@ class BiliNovelSource implements LightNovelSource {
 
     if (prev != null && prevUrl != null) {
       if (_isPageLink(prev, _previousPageTexts)) {
-        prevPage = baseUrl + prevUrl;
+        prevPage = _baseUrl + prevUrl;
       } else if (!_isCatalog(prev)) {
-        prevChapter = baseUrl + prevUrl;
+        prevChapter = _baseUrl + prevUrl;
       }
     }
 
     if (next != null && nextUrl != null) {
       if (_isPageLink(next, _nextPageTexts)) {
-        nextPage = baseUrl + nextUrl;
+        nextPage = _baseUrl + nextUrl;
       } else if (!_isCatalog(next)) {
-        nextChapter = baseUrl + nextUrl;
+        nextChapter = _baseUrl + nextUrl;
       }
     }
     if (nextPage == null && nextChapter == null) {
@@ -478,7 +500,7 @@ class BiliNovelSource implements LightNovelSource {
 
   Future<void> _restoreChapterContent(Document doc, Element content) async {
     Map<String, int>? params = await _chapterLogResolver.getShuffleParams(
-      baseUrl,
+      _baseUrl,
       doc,
     );
     if (params != null) {
@@ -499,7 +521,7 @@ class BiliNovelSource implements LightNovelSource {
         src = "https:$src";
       }
       if (!src.startsWith("http")) {
-        src = "$baseUrl/$src";
+        src = "$_baseUrl/$src";
       }
       src = src.replaceFirst("https://https://", "https://");
       src = src.replaceAll("\ud835\ude23", "b");

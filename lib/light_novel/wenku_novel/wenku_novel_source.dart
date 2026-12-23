@@ -35,6 +35,7 @@ class WenkuNovelSource implements LightNovelSource {
 
     var headers = {
       "User-Agent": userAgent,
+      "Accept-Encoding": [],
     };
     var options = BaseOptions(
       baseUrl: domain,
@@ -178,8 +179,8 @@ class WenkuNovelSource implements LightNovelSource {
   }
 
   @override
-  bool supportUrl(String url) {
-    return _exp1.hasMatch(url) || _exp2.hasMatch(url);
+  (bool, String?) supportUrl(String url) {
+    return (_exp1.hasMatch(url) || _exp2.hasMatch(url), null);
   }
 
   String _getId(String url) {

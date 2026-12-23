@@ -22,6 +22,10 @@ class EpubOpenPackageFormat implements EpubNode {
 
   set docTitle(String docTitle) => metaData.docTitle = docTitle;
 
+  String? get originalTitle => metaData.originalTitle;
+
+  set originalTitle(String? originalTitle) => metaData.originalTitle = originalTitle;
+
   String get creator => metaData.creator;
 
   set creator(String creator) => metaData.creator = creator;
@@ -99,6 +103,8 @@ class MetaData extends EpubChildNode {
   String? calibreSeries;
   num? calibreSeriesIndex;
 
+  String? originalTitle;
+
   @override
   void build() {
     builder.element(
@@ -133,6 +139,15 @@ class MetaData extends EpubChildNode {
           },
           nest: _format.format(DateTime.now().toUtc()),
         );
+        if (originalTitle != null && originalTitle!.trim().isNotEmpty) {
+          builder.element(
+            "meta",
+            attributes: {
+              "name": "original-title",
+              "content": originalTitle!,
+            },
+          );
+        }
         // builder.element(
         //   "meta",
         //   attributes: {

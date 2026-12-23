@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:bili_novel_packer/console/console.dart';
+import 'package:bili_novel_packer/cli/console.dart';
 
 typedef SelectorAdapter<T, S> =
     List<T> Function(String input, Selector<T, S> selector);

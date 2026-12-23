@@ -3,14 +3,15 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bili_novel_packer/assets/assets.dart';
-import 'package:bili_novel_packer/console/console.dart';
+import 'package:bili_novel_packer/converter/chinese_converter.dart';
 import 'package:bili_novel_packer/epub_packer/epub_navigator_ncx.dart';
 import 'package:bili_novel_packer/epub_packer/epub_packer.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_cover_detector.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
 import 'package:bili_novel_packer/logger.dart';
-import 'package:bili_novel_packer/pack_option.dart';
+import 'package:bili_novel_packer/novel_packer/pack_progress.dart';
+import 'package:bili_novel_packer/pack_settings.dart';
 import 'package:bili_novel_packer/util/html_util.dart';
 import 'package:bili_novel_packer/util/sequence.dart';
 import 'package:bili_novel_packer/util/volume_util.dart';
@@ -24,13 +25,13 @@ class NovelPacker {
   Future<void> packVolume({
     required LightNovelSource source,
     required Volume volume,
-    required PackOption option,
+    required PackSettings settings,
+    void Function(PackVolumeProgress progress)? onProgress,
   }) async {
-    console.writeLine("开始打包 ${volume.volumeName}...");
-    logger.i("开始打包 ${volume.volumeName}");
-    EpubPacker packer = EpubPacker(_getEpubVolumeName(volume));
-    _fillEpubVolume(packer, volume);
-    if (option.addChapterTitle) {
+    onProgress?.call(PackVolumeProgress(phase: .start));
+    EpubPacker packer = EpubPacker(_getEpubVolumeName(volume, settings));
+    _fillEpubVolume(packer, volume, settings);
+    if (settings.addTitle) {
       packer.addStylesheet(styleCss());
     }
     LightNovelCoverDetector detector = LightNovelCoverDetector();
@@ -38,21 +39,30 @@ class NovelPacker {
     Sequence chapterSeq = Sequence();
     Sequence imageSeq = Sequence();
     for (var chapter in volume.chapters) {
+      onProgress?.call(
+        PackVolumeProgress(phase: .resolvingChapter, chapter: chapter),
+      );
       var doc = await _resolveChapter(
         chapter: chapter,
         packer: packer,
         imageSeq: imageSeq,
-        addChapterTitle: option.addChapterTitle,
+        settings: settings,
         detector: detector,
       );
-      _addTitle(doc, chapter.chapterName);
+      _addTitle(
+        doc,
+        _chineseConvert(chapter.chapterName, settings.chineseConvert),
+      );
       String html = _closeTag(doc);
       html = _appendXmlDeclare(html);
       String chapterId = chapterSeq.next.toString().padLeft(6, "0");
       packer.addChapter(
         name: "OEBPS/chapter$chapterId.xhtml",
-        title: chapter.chapterName,
-        chapterContent: html,
+        title: _chineseConvert(chapter.chapterName, settings.chineseConvert),
+        chapterContent: _chineseConvert(html, settings.chineseConvert),
+      );
+      onProgress?.call(
+        PackVolumeProgress(phase: .resolvedChapter, chapter: chapter),
       );
     }
     // 设置封面
@@ -64,47 +74,90 @@ class NovelPacker {
     );
     // 写出目标文件
     packer.pack();
+    onProgress?.call(
+      PackVolumeProgress(phase: .completed, path: packer.absolutePath),
+    );
     logger.i("EPUB file: ${packer.absolutePath}\n");
-    console.writeLine("打包完成: ${packer.absolutePath}\n");
   }
 
-  String _getEpubVolumeName(Volume volume) {
-    String title = _sanitizeFileName(volume.catalog.novel.title);
-    String volumeName = _sanitizeFileName(volume.volumeName);
-    if (volumeName == "") {
-      return "$title${Platform.pathSeparator}$title.epub";
-    }
-    if (volumeName.startsWith(title)) {
-      return "$title${Platform.pathSeparator}$volumeName.epub";
-    }
-    return "$title${Platform.pathSeparator}$title $volumeName.epub";
-  }
-
-  void _fillEpubVolume(EpubPacker packer, Volume volume) {
+  (String, String) _getEpubVolumeTitle(Volume volume, PackSettings? settings) {
     var novel = volume.catalog.novel;
-    packer.docTitle = "${volume.catalog.novel.title} ${volume.volumeName}";
-    if (volume.volumeName.startsWith(volume.catalog.novel.title)) {
-      packer.docTitle = volume.volumeName;
+    var novelTitle = novel.title;
+    var volumeName = volume.volumeName;
+    String volumeTitle;
+    if (volumeName.isEmpty) {
+      volumeTitle = novelTitle;
+    } else if (volumeName.startsWith(novelTitle)) {
+      volumeTitle = volumeName;
+    } else {
+      volumeTitle = "$novelTitle $volumeName";
     }
-    packer.creator = volume.catalog.novel.author;
+    if (settings != null && settings.customTitle != null) {
+      volumeTitle = volumeTitle.replaceFirst(novelTitle, settings.customTitle!);
+    } else if (settings != null && settings.chineseConvert != .none) {
+      novelTitle = _chineseConvert(novelTitle, settings.chineseConvert);
+      volumeTitle = _chineseConvert(volumeTitle, settings.chineseConvert);
+    }
+    return (settings?.customTitle ?? novelTitle, volumeTitle);
+  }
+
+  String _getEpubVolumeName(Volume volume, PackSettings settings) {
+    var (novelTitle, volumeTitle) = _getEpubVolumeTitle(volume, settings);
+    novelTitle = _sanitizeFileName(novelTitle);
+    volumeTitle = _sanitizeFileName(volumeTitle);
+    return "$novelTitle${Platform.pathSeparator}$volumeTitle.epub";
+  }
+
+  void _fillEpubVolume(
+    EpubPacker packer,
+    Volume volume,
+    PackSettings settings,
+  ) {
+    var novel = volume.catalog.novel;
+    var (_, volumeTitle) = _getEpubVolumeTitle(volume, settings);
+    packer.docTitle = volumeTitle;
+    var (_, originalTitle) = _getEpubVolumeTitle(volume, null);
+    packer.originalTitle = settings.customTitle == null ? null : originalTitle;
+
+    packer.creator = _chineseConvert(
+      volume.catalog.novel.author,
+      settings.chineseConvert,
+    );
     packer.source = novel.url;
-    packer.publisher = novel.publisher;
-    packer.subjects = novel.tags ?? [];
-    packer.description = novel.description;
+    packer.publisher = _chineseConvert(
+      novel.publisher,
+      settings.chineseConvert,
+    );
+    packer.subjects =
+        novel.tags
+            ?.map((t) => _chineseConvert(t, settings.chineseConvert))
+            .toList() ??
+        [];
+    packer.description = _chineseConvert(
+      novel.description,
+      settings.chineseConvert,
+    );
     // 当识别出丛书编号时才设置丛书名 否则丛书编号会被当成1
     packer.calibreSeriesIndex = VolumeUtil.getSeriesIndex(volume.volumeName);
     if (packer.calibreSeriesIndex != null) {
-      packer.calibreSeries = volume.catalog.novel.title;
+      packer.calibreSeries = _chineseConvert(
+        volume.catalog.novel.title,
+        settings.chineseConvert,
+      );
     }
   }
 
   Future<void> packCombine({
     required LightNovelSource source,
     required Novel novel,
-    required PackOption option,
+    required List<Volume> volumes,
+    required PackSettings settings,
+    void Function(CombineVolumeProgress progress)? onProgress,
   }) async {
-    EpubPacker packer = EpubPacker(_getEpubCombineName(novel));
-    _fillEpubCombine(packer, novel);
+    onProgress?.call(CombineVolumeProgress(phase: .start));
+
+    EpubPacker packer = EpubPacker(_getEpubCombineName(novel, settings));
+    _fillEpubCombine(packer, novel, settings);
 
     Sequence chapterSeq = Sequence();
     Sequence imageSeq = Sequence();
@@ -119,24 +172,37 @@ class NovelPacker {
       packer.cover = coverName;
     }
 
-    if (option.addChapterTitle) {
+    if (settings.addTitle) {
       packer.addStylesheet(styleCss());
     }
 
-    for (Volume volume in option.selectedVolumes) {
-      logger.i("开始处理: ${volume.volumeName}");
-      console.writeLine("正在处理: ${volume.volumeName}");
-      NavPoint volumeNavPoint = NavPoint(volume.volumeName);
+    for (Volume volume in volumes) {
+      onProgress?.call(
+        CombineVolumeProgress(phase: .resolvingVolume, volume: volume),
+      );
 
+      NavPoint volumeNavPoint = NavPoint(
+        _chineseConvert(volume.volumeName, settings.chineseConvert),
+      );
       for (var i = 0; i < volume.chapters.length; i++) {
         var chapter = volume.chapters[i];
+        onProgress?.call(
+          CombineVolumeProgress(
+            phase: .resolvingChapter,
+            volume: volume,
+            chapter: chapter,
+          ),
+        );
         var doc = await _resolveChapter(
           chapter: chapter,
           packer: packer,
           imageSeq: imageSeq,
-          addChapterTitle: option.addChapterTitle,
+          settings: settings,
         );
-        _addTitle(doc, chapter.chapterName);
+        _addTitle(
+          doc,
+          _chineseConvert(chapter.chapterName, settings.chineseConvert),
+        );
         String html = _closeTag(doc);
         html = _appendXmlDeclare(html);
         String chapterId = chapterSeq.next.toString().padLeft(6, "0");
@@ -144,41 +210,76 @@ class NovelPacker {
         packer.addChapter(
           addNavPoint: false,
           name: "OEBPS/$name",
-          title: chapter.chapterName,
-          chapterContent: html,
+          title: _chineseConvert(chapter.chapterName, settings.chineseConvert),
+          chapterContent: _chineseConvert(html, settings.chineseConvert),
         );
-        NavPoint chapterNavPoint = NavPoint(chapter.chapterName, src: name);
+        NavPoint chapterNavPoint = NavPoint(
+          _chineseConvert(chapter.chapterName, settings.chineseConvert),
+          src: name,
+        );
         volumeNavPoint.addChild(chapterNavPoint);
         if (i == 0) {
           volumeNavPoint.src = name;
         }
+        onProgress?.call(
+          CombineVolumeProgress(
+            phase: .resolvedChapter,
+            volume: volume,
+            chapter: chapter,
+          ),
+        );
       }
       packer.addNavPoint(volumeNavPoint);
-      logger.i("处理完成: ${volume.volumeName}");
+      onProgress?.call(
+        CombineVolumeProgress(
+          phase: .resolvedVolume,
+          volume: volume,
+        ),
+      );
     }
     packer.pack();
-    logger.i("EPUB file: ${packer.absolutePath}");
-    console.writeLine("打包完成: ${packer.absolutePath}");
+    onProgress?.call(
+      CombineVolumeProgress(
+        phase: .completed,
+        path: packer.absolutePath,
+      ),
+    );
   }
 
-  String _getEpubCombineName(Novel novel) {
-    String title = _sanitizeFileName(novel.title);
+  String _getEpubCombineName(Novel novel, PackSettings settings) {
+    String title = _sanitizeFileName(
+      settings.customTitle ??
+          _chineseConvert(novel.title, settings.chineseConvert),
+    );
     return "$title${Platform.pathSeparator}$title.epub";
   }
 
-  void _fillEpubCombine(EpubPacker packer, Novel novel) {
-    packer.docTitle = novel.title;
-    packer.creator = novel.author;
+  void _fillEpubCombine(EpubPacker packer, Novel novel, PackSettings settings) {
+    packer.docTitle =
+        settings.customTitle ??
+        _chineseConvert(novel.title, settings.chineseConvert);
+    packer.originalTitle = settings.customTitle == null ? null : novel.title;
+    packer.creator = _chineseConvert(novel.author, settings.chineseConvert);
     packer.source = novel.url;
-    packer.publisher = novel.publisher;
-    packer.subjects = novel.tags ?? [];
-    packer.description = novel.description;
+    packer.publisher = _chineseConvert(
+      novel.publisher,
+      settings.chineseConvert,
+    );
+    packer.subjects =
+        novel.tags
+            ?.map((t) => _chineseConvert(t, settings.chineseConvert))
+            .toList() ??
+        [];
+    packer.description = _chineseConvert(
+      novel.description!,
+      settings.chineseConvert,
+    );
   }
 
   Future<Document> _resolveChapter({
     required Chapter chapter,
     required EpubPacker packer,
-    required bool addChapterTitle,
+    required PackSettings settings,
     required Sequence imageSeq,
     LightNovelCoverDetector? detector,
   }) async {
@@ -192,7 +293,7 @@ class NovelPacker {
     );
 
     // 添加章节标题
-    if (addChapterTitle) {
+    if (settings.addTitle) {
       doc.head!.append(
         Element.html(
           '<link rel="stylesheet" type="text/css" href="styles/style.css">',
@@ -227,7 +328,7 @@ class NovelPacker {
       try {
         detector?.add("OEBPS/$relativeSrc", imageData);
       } on UnsupportedImageException catch (e) {
-        console.writeLine("$src ${e.message}");
+        // console.writeLine("$src ${e.message}");
       }
     }
     HTMLUtil.wrapDuoKanImage(doc.body!);
@@ -245,12 +346,13 @@ class NovelPacker {
     try {
       Uint8List imageData = await source.getImage(url);
       if (imageData.isEmpty) {
-        console.writeLine("$url 图片下载失败: 图片下载为空");
+        // console.writeLine("$url 图片下载失败: 图片下载为空");
         return null;
       }
       return imageData;
     } catch (e) {
-      console.writeLine("$url 图片下载失败: $e");
+      logger.w("$url 图片下载失败");
+      // console.writeLine("$url 图片下载失败: $e");
       return null;
     }
   }
@@ -319,5 +421,17 @@ class NovelPacker {
     String xml = '<?xml version="1.0" encoding="utf-8"?>';
     String docType = '<!DOCTYPE html>';
     return '$xml\n$docType\n$html';
+  }
+
+  T _chineseConvert<T extends String?>(T html, ChineseConvert cc) {
+    if (html == null) {
+      return html;
+    }
+    if (cc == .t2s) {
+      return t2s(html) as T;
+    } else if (cc == .s2t) {
+      return s2t(html) as T;
+    }
+    return html;
   }
 }

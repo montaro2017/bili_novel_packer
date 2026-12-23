@@ -37,7 +37,14 @@ class EpubPacker {
 
   set docTitle(String docTitle) {
     _tocNcx.docTitle = docTitle;
+    _tocXHtml.docTitle = docTitle;
     _opf.docTitle = docTitle;
+  }
+
+  String? get originalTitle => _opf.originalTitle;
+
+  set originalTitle(String? originalTitle) {
+    _opf.originalTitle = originalTitle;
   }
 
   String get bookUuid => _tocNcx.bookUuid;

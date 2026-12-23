@@ -5,9 +5,9 @@ import 'package:xml/xml.dart';
 /// toc.ncx
 class EpubNavigatorNcx implements EpubNode {
   final XmlBuilder _builder = XmlBuilder();
-  late final _Head _head;
-  late final _DocTitle _docTitle;
-  late final _NavMap _navMap;
+  late final _Head _head = _Head(_builder);
+  late final _DocTitle _docTitle = _DocTitle(_builder);
+  late final _NavMap _navMap = _NavMap(_builder);
 
   String get docTitle => _docTitle.docTitle;
 
@@ -18,10 +18,6 @@ class EpubNavigatorNcx implements EpubNode {
   set bookUuid(String bookUuid) => _head.bookUuid = bookUuid;
 
   EpubNavigatorNcx() {
-    _head = _Head(_builder);
-    _docTitle = _DocTitle(_builder);
-    _navMap = _NavMap(_builder);
-
     _builder.declaration(
       encoding: "UTF-8",
       attributes: {
@@ -103,9 +99,12 @@ class _DocTitle extends EpubChildNode {
 
   @override
   void build() {
-    builder.element("docTitle", nest: () {
-      builder.element("text", nest: docTitle);
-    });
+    builder.element(
+      "docTitle",
+      nest: () {
+        builder.element("text", nest: docTitle);
+      },
+    );
   }
 }
 
@@ -121,13 +120,16 @@ class _NavMap extends EpubChildNode {
 
   @override
   void build() {
-    builder.element("navMap", nest: () {
-      for (int i = 0; i < _navPointList.length; i++) {
-        NavPoint navPoint = _navPointList[i];
-        String id = "navPoint-${_seq.next}";
-        _navPoint(navPoint, id);
-      }
-    });
+    builder.element(
+      "navMap",
+      nest: () {
+        for (int i = 0; i < _navPointList.length; i++) {
+          NavPoint navPoint = _navPointList[i];
+          String id = "navPoint-${_seq.next}";
+          _navPoint(navPoint, id);
+        }
+      },
+    );
   }
 
   void _navPoint(NavPoint navPoint, String id) {
@@ -149,9 +151,12 @@ class _NavMap extends EpubChildNode {
   }
 
   void navLabel(String title) {
-    builder.element("navLabel", nest: () {
-      builder.element("text", nest: title);
-    });
+    builder.element(
+      "navLabel",
+      nest: () {
+        builder.element("text", nest: title);
+      },
+    );
   }
 
   void content(String src) {
@@ -173,7 +178,7 @@ class NavPoint {
     this.title, {
     this.src,
     children,
-  }): children = children ?? [];
+  }) : children = children ?? [];
 
   void addChild(NavPoint navPoint) {
     children.add(navPoint);
