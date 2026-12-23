@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel_captcha_recognizer.dart';
 import 'package:path/path.dart' as path;
 
-const _dataDirectory = 'bilinovel-checkcodes';
+const _dataDirectory = 'tools/bilinovel-checkcodes';
 
 void main() {
   final directory = Directory(_dataDirectory);

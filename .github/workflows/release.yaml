@@ -93,6 +93,8 @@ jobs:
     name: Publish
     needs: Build
     runs-on: ubuntu-latest
+    env:
+      HAS_GITEE_TOKEN: ${{ secrets.GITEE_TOKEN != '' }}
     permissions:
       contents: write
     steps:
@@ -133,9 +135,10 @@ jobs:
           artifacts: /tmp/artifacts/final/*
           artifactErrorsFailBuild: true
           replacesArtifacts: true
-          prerelease: true
+          prerelease: false
 
       - name: Prepare Gitee release notes
+        if: env.HAS_GITEE_TOKEN == 'true'
         id: gitee_notes
         shell: python
         run: |
@@ -149,6 +152,7 @@ jobs:
               output.write(f"body<<{delimiter}\n{body}\n{delimiter}\n")
 
       - name: Publish to Gitee
+        if: env.HAS_GITEE_TOKEN == 'true'
         uses: nicennnnnnnlee/action-gitee-release@master
         with:
           gitee_action: create_release

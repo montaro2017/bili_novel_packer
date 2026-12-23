@@ -18,7 +18,7 @@ void main() {
 
     for (final entry in expected.entries) {
       final result = recognizer.recognizeFile(
-        'bilinovel-checkcodes/${entry.key}',
+        'tools/bilinovel-checkcodes/${entry.key}',
       );
       expect(result.isComplete, isTrue, reason: entry.key);
       expect(result.code, entry.value, reason: entry.key);
@@ -28,7 +28,7 @@ void main() {
   });
 
   test('recognizes every image in the sample directory', () {
-    final files = Directory('bilinovel-checkcodes')
+    final files = Directory('tools/bilinovel-checkcodes')
         .listSync()
         .whereType<File>()
         .where((file) => file.path.toLowerCase().endsWith('.png'))
