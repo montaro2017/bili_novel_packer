@@ -29,12 +29,11 @@ class BiliNovelSource implements LightNovelSource {
   static const List<String> _contentSelectors = ["#acontent", ".bcontent"];
   static const int _maxChapterUrlProbeCount = 20;
 
-  static const Set<String> _previousPageTexts = {"上一页", "上一頁"};
-  static const Set<String> _nextPageTexts = {"下一页", "下一頁"};
-
-  static final RegExp _pageUrlRegExp = RegExp(
-    "url_previous:'(.*?)',url_next:'(.*?)'",
+  static final _chapterPath = RegExp(r'^/novel/(\d+)/(\d+)(?:_(\d+))?\.html$');
+  static final _readField = RegExp(
+    r'''\b(url_previous|url_next|chapterid|page)\b["']?\s*:\s*["']([^"']*)["']''',
   );
+  static final _pageCount = RegExp(r'[（(](\d+)/(\d+)[）)]\s*$');
 
   late final Dio _dio;
   late final Dio _imageDio;
@@ -47,9 +46,9 @@ class BiliNovelSource implements LightNovelSource {
         },
       );
 
-  BiliNovelSource() {
+  BiliNovelSource({Dio? textDio}) {
     var options = _createBaseOptions(baseUrl);
-    _dio = _createTextDio(options);
+    _dio = textDio ?? _createTextDio(options);
     _imageDio = _createImageDio(options);
   }
 
@@ -83,8 +82,10 @@ class BiliNovelSource implements LightNovelSource {
     dio.interceptors.add(RateLimitInterceptor(15, Duration(minutes: 1)));
     dio.interceptors.add(
       BiliNovelRedirectInterceptor((redirectDomain) {
-       var newBaseUrl = redirectDomain.startsWith("http")? redirectDomain : "https://$redirectDomain";
-       baseUrl = newBaseUrl;
+        var newBaseUrl = redirectDomain.startsWith("http")
+            ? redirectDomain
+            : "https://$redirectDomain";
+        baseUrl = newBaseUrl;
         _updateBaseUrl(newBaseUrl);
       }),
     );
@@ -373,13 +374,22 @@ class BiliNovelSource implements LightNovelSource {
 
   /// 获取章节一页内容
   Future<ChapterPage> _getChapterPage(String url) async {
-    String html = (await _dio.get(url)).toString();
-    var doc = parse(html);
+    final response = await _dio.get(url);
+    final html = response.toString();
+    final doc = parse(html);
 
     String? title = _getChapterPageTitle(url, doc);
     Element content = _getChapterPageContent(url, html, doc);
-    _ChapterNavigation navigation = _getChapterNavigation(doc);
+    final pageUri = response.realUri;
+    if (pageUri.path != Uri.parse(url).path) {
+      throw FormatException('重定向后的章节或页码不符: $url -> $pageUri');
+    }
+    final navigation = _getChapterNavigation(pageUri, doc);
     _cleanChapterContent(content);
+    if (RegExp(r'[内內]容加[载載]失[败敗][！!]\s*[请請]刷新').hasMatch(content.text) ||
+        (content.text.trim().isEmpty && content.querySelector('img') == null)) {
+      throw FormatException('章节正文为空或加载失败，请重试: $url');
+    }
     await _restoreChapterContent(doc, content);
 
     return ChapterPage(
@@ -402,6 +412,7 @@ class BiliNovelSource implements LightNovelSource {
   Element _getChapterPageContent(String url, String html, Document doc) {
     Element? content = _contentSelectors
         .map((selector) => doc.querySelector(selector))
+        .nonNulls
         .firstOrNull;
     if (content == null) {
       logger.i("GET $url ERROR");
@@ -411,52 +422,87 @@ class BiliNovelSource implements LightNovelSource {
     return content;
   }
 
-  _ChapterNavigation _getChapterNavigation(Document doc) {
-    RegExpMatch? match = _pageUrlRegExp.firstMatch(doc.outerHtml);
-    String? prevUrl = match?.group(1);
-    String? nextUrl = match?.group(2);
-    Element? prev = doc.querySelector("#footlink a.prevlink");
-    Element? next = doc.querySelector("#footlink a.nextlink");
+  _ChapterNavigation _getChapterNavigation(Uri url, Document doc) {
+    final params = doc
+        .querySelectorAll('script')
+        .map((script) => script.text)
+        .firstWhere((js) => js.contains('ReadParams'), orElse: () => '');
+    final fields = {
+      for (final match in _readField.allMatches(params)) match[1]!: match[2]!,
+    };
+    final current = _chapterPath.firstMatch(url.path);
+    if (current == null) throw FormatException('无效的章节地址: $url');
+    final page = int.parse(current[3] ?? '1');
+    final count = _pageCount.firstMatch(
+      doc.querySelector('#atitle')?.text ?? '',
+    );
+    if ((fields['chapterid'] != null && fields['chapterid'] != current[2]) ||
+        (fields['page'] != null && fields['page'] != '$page') ||
+        (count != null && int.parse(count[1]!) != page)) {
+      throw FormatException('返回的章节或页码与请求不符: $url');
+    }
 
-    String? prevPage;
-    String? nextPage;
-    String? prevChapter;
-    String? nextChapter;
+    Uri? link(String key, Element? button) {
+      var value = fields[key]?.trim();
+      if (value == null || value.isEmpty) value = button?.attributes['href'];
+      if (value == null || value.isEmpty) return null;
+      final target = url.resolve(value);
+      if (target.authority != url.authority || target.scheme != url.scheme) {
+        return null;
+      }
+      return target;
+    }
 
-    if (prev != null && prevUrl != null) {
-      if (_isPageLink(prev, _previousPageTexts)) {
-        prevPage = baseUrl + prevUrl;
-      } else if (!_isCatalog(prev)) {
-        prevChapter = baseUrl + prevUrl;
+    bool sameChapter(Uri? target) {
+      final match = target == null
+          ? null
+          : _chapterPath.firstMatch(target.path);
+      return match != null && match[1] == current[1] && match[2] == current[2];
+    }
+
+    final prev = link(
+      'url_previous',
+      doc.querySelector('#footlink a.prevlink'),
+    );
+    final button = doc.querySelector('#footlink a.nextlink');
+    final next = link('url_next', button);
+    // 按同一书、同一章的连续页码拼接，按钮文字只用于发现矛盾。
+    final continues = sameChapter(next);
+    final isCatalog = next == null
+        ? RegExp('目[录錄]').hasMatch(button?.text ?? '')
+        : next.path == '/novel/${current[1]}/catalog' ||
+              next.path == '/novel/${current[1]}.html';
+    if (continues) {
+      final nextPage = _chapterPath.firstMatch(next!.path)![3];
+      if (nextPage != '${page + 1}') {
+        throw FormatException('分页不连续，应为第 ${page + 1} 页: $url -> $next');
+      }
+    } else if (RegExp(r'下\s*一\s*[页頁]').hasMatch(button?.text ?? '') ||
+        (!isCatalog && (next == null || !_chapterPath.hasMatch(next.path)))) {
+      throw FormatException('无法确定下一页: $url');
+    }
+    if (count != null) {
+      final total = int.parse(count[2]!);
+      if (page > total || continues != (page < total)) {
+        throw FormatException('分页链接与总页数不符 ($page/$total): $url');
       }
     }
 
-    if (next != null && nextUrl != null) {
-      if (_isPageLink(next, _nextPageTexts)) {
-        nextPage = baseUrl + nextUrl;
-      } else if (!_isCatalog(next)) {
-        nextChapter = baseUrl + nextUrl;
+    String? chapterLink(Uri? target) {
+      if (target == null ||
+          sameChapter(target) ||
+          !_chapterPath.hasMatch(target.path)) {
+        return null;
       }
-    }
-    if (nextPage == null && nextChapter == null) {
-      logger.i("prevUrl: $prevUrl, nextUrl: $nextUrl");
-      logger.i("prev: ${prev?.outerHtml}, next: ${next?.outerHtml}");
+      return target.toString();
     }
 
     return _ChapterNavigation(
-      prevPageUrl: prevPage,
-      nextPageUrl: nextPage,
-      prevChapterUrl: prevChapter,
-      nextChapterUrl: nextChapter,
+      prevPageUrl: sameChapter(prev) ? prev.toString() : null,
+      nextPageUrl: continues ? next.toString() : null,
+      prevChapterUrl: chapterLink(prev),
+      nextChapterUrl: chapterLink(next),
     );
-  }
-
-  bool _isPageLink(Element? link, Set<String> pageTexts) {
-    return link != null && pageTexts.contains(link.text);
-  }
-
-  bool _isCatalog(Element? link) {
-    return link != null && link.text == "返回目录";
   }
 
   void _cleanChapterContent(Element content) {

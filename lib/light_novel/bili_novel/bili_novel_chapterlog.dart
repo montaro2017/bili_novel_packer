@@ -17,14 +17,8 @@ class BiliChapterLogResolver {
     String domain,
     Document doc,
   ) async {
-    var script = doc.querySelectorAll("script").where((s) {
-      String? src = s.attributes["src"];
-      Uri? uri = src == null ? null : Uri.tryParse(src);
-      return uri != null && uri.path.split('/').last == 'chapterlog.js';
-    }).firstOrNull;
-    if (script == null) {
-      return null;
-    }
+    final scriptUrl = _findReaderScript(Uri.parse(domain), doc);
+    if (scriptUrl == null) return null;
 
     int? chapterId = int.tryParse(
       RegExp(
@@ -33,15 +27,40 @@ class BiliChapterLogResolver {
           '',
     );
     if (chapterId == null) {
-      throw FormatException(
-        'chapterlog.js is present but the chapter ID is missing or invalid',
-      );
+      throw FormatException('排序脚本缺少有效的章节 ID: $scriptUrl');
     }
 
-    String jsSrc = script.attributes["src"]!;
-    String scriptUrl = Uri.parse(domain).resolve(jsSrc).toString();
     BiliChapterLogTemplate template = await _getTemplate(scriptUrl);
     return template.toShuffleParams(chapterId);
+  }
+
+  // 新版阅读页在 json2.js 后加载动态命名的脚本，不能按固定文件名查找。
+  String? _findReaderScript(Uri base, Document doc) {
+    Uri? candidate;
+    var readerPage = false;
+    for (final script in doc.querySelectorAll('script[src]')) {
+      final src = Uri.tryParse(script.attributes['src']!);
+      if (src == null) continue;
+      final uri = base.resolveUri(src);
+      if (uri.pathSegments.lastOrNull == 'chapterlog.js') {
+        return uri.toString();
+      }
+      if (uri.path == '/scripts/json2.js' ||
+          uri.path.endsWith('/readtools.js')) {
+        // 以最后一个阅读器依赖为起点，忽略它之前加载的其它脚本。
+        readerPage = true;
+        candidate = null;
+      } else if (readerPage &&
+          uri.scheme == base.scheme &&
+          uri.authority == base.authority &&
+          RegExp(r'^/themes/[^/]+/js/[^/]+\.js$').hasMatch(uri.path)) {
+        candidate ??= uri;
+      }
+    }
+    if (readerPage && candidate == null) {
+      throw const FormatException('未找到章节排序脚本，无法确认段落顺序');
+    }
+    return candidate?.toString();
   }
 
   Future<BiliChapterLogTemplate> _getTemplate(String scriptUrl) {
