@@ -22,7 +22,7 @@ class WenkuNovelSource implements LightNovelSource {
   static final String domain = "https://www.wenku8.net";
 
   static final String userAgent =
-      "Reqable/3.3.19";
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36";
 
   static final Lock lock = Lock();
 
