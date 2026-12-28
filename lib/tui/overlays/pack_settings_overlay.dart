@@ -1,3 +1,5 @@
+import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
+import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel.dart';
 import 'package:bili_novel_packer/tui/components/clickable.dart';
 import 'package:bili_novel_packer/tui/components/wrap.dart';
 import 'package:bili_novel_packer/pack_settings.dart';
@@ -5,10 +7,12 @@ import 'package:nocterm/nocterm.dart';
 
 class PackSettingsOverlay extends StatefulComponent {
   const PackSettingsOverlay({
+    required this.novel,
     this.onCancel,
     this.onConfirm,
   });
 
+  final Novel novel;
   final void Function()? onCancel;
   final void Function(PackSettings settings)? onConfirm;
 
@@ -106,6 +110,15 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
       fields[i],
     ],
   ];
+
+  @override
+  void initState() {
+    if (component.novel is BiliNovel) {
+      if ((component.novel as BiliNovel).sourceUrl.contains("tw.")) {
+        chineseConvert = .s2t;
+      }
+    }
+  }
 
   @override
   Component build(BuildContext context) {

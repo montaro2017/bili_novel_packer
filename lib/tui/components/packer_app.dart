@@ -369,7 +369,7 @@ class _PackerAppState extends State<PackerApp> {
               finish(<Volume>[], null);
             },
             onConfirm: (selectedVolumes) {
-              _showPackSettingsOverlay(selectedVolumes, finish);
+              _showPackSettingsOverlay(catalog.novel, selectedVolumes, finish);
             },
           );
         },
@@ -378,6 +378,7 @@ class _PackerAppState extends State<PackerApp> {
   }
 
   void _showPackSettingsOverlay(
+    Novel novel,
     List<Volume> selectedVolumes,
     void Function(List<Volume>, PackSettings?) finish,
   ) {
@@ -387,6 +388,7 @@ class _PackerAppState extends State<PackerApp> {
         maintainState: true,
         builder: (context) {
           return PackSettingsOverlay(
+            novel: novel,
             onCancel: () {
               _popOverlay();
             },
@@ -423,11 +425,4 @@ enum ProxyType {
   none,
   system,
   custom,
-}
-
-class ProxyConfig {
-  const ProxyConfig(this.host, this.port);
-
-  final String host;
-  final int port;
 }
