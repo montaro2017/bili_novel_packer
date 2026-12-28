@@ -8,12 +8,16 @@ import 'package:bili_novel_packer/interceptor/redirect_interceptor.dart';
 import 'package:bili_novel_packer/interceptor/retry_interceptor.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
+import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel.dart';
 import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel_chapterlog.dart';
+import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel_checkcode_interceptor.dart';
 import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel_redirect_interceptor.dart';
 import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel_restore.dart';
 import 'package:bili_novel_packer/logger.dart';
 import 'package:bili_novel_packer/util/html_util.dart';
+import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
+import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
 
@@ -104,7 +108,10 @@ class BiliNovelSource implements LightNovelSource {
         (redirectDomain) => baseUrl = redirectDomain,
       ),
     );
-    dio.interceptors.add(LoggingInterceptor(printer: logger.i));
+    final cookieJar = CookieJar();
+    dio.interceptors.add(CookieManager(cookieJar));
+    dio.interceptors.add(LoggingInterceptor(printer: logger.i, level: .header));
+    dio.interceptors.add(BiliNovelCheckCodeInterceptor(dio: dio));
     dio.interceptors.add(
       RetryInterceptor(dio: dio, delay: Duration(seconds: 3)),
     );
@@ -134,7 +141,7 @@ class BiliNovelSource implements LightNovelSource {
     String actualUrl = "$_baseUrl/novel/$id.html";
     String html = (await _dio.get(actualUrl)).toString();
     try {
-      return _parseNovel(actualUrl, id, parse(html));
+      return _parseNovel(actualUrl, url, id, parse(html));
     } catch (e) {
       logger.e(e);
       logger.i(html);
@@ -142,8 +149,9 @@ class BiliNovelSource implements LightNovelSource {
     }
   }
 
-  Novel _parseNovel(String url, String id, Document doc) {
-    return Novel()
+  Novel _parseNovel(String url, String sourceUrl, String id, Document doc) {
+    return BiliNovel()
+      ..sourceUrl = sourceUrl
       ..id = id
       ..url = url
       ..title = doc.querySelector(".book-title")!.text

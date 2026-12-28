@@ -1,8 +1,5 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
-import 'package:bili_novel_packer/logger.dart';
+import 'package:bili_novel_packer/util/system_util.dart';
 import 'package:bili_novel_packer/tui/components/clickable.dart';
 import 'package:bili_novel_packer/tui/components/marquee.dart';
 import 'package:bili_novel_packer/tui/components/spinner.dart';
@@ -209,7 +206,7 @@ class NovelItem extends StatelessComponent {
                         decoration: hover ? TextDecoration.underline : null,
                       ),
                     ),
-                    onClick: () => _revealFile(progress.path!),
+                    onClick: () => revealFile(progress.path!),
                   ),
                 ),
               ),
@@ -279,7 +276,7 @@ class NovelItem extends StatelessComponent {
                         decoration: hover ? TextDecoration.underline : null,
                       ),
                     ),
-                    onClick: () => _revealFile(cp.path!),
+                    onClick: () => revealFile(cp.path!),
                   ),
                 ),
               ),
@@ -297,54 +294,6 @@ class NovelItem extends StatelessComponent {
             ],
           ),
       ],
-    );
-  }
-}
-
-Future<void> _revealFile(String path) async {
-  try {
-    final file = File(path).absolute;
-    if (Platform.isWindows) {
-      await Process.start('explorer.exe', ['/select,', file.path]);
-      return;
-    }
-    if (Platform.isMacOS) {
-      await _runChecked('/usr/bin/open', ['-R', file.path]);
-      return;
-    }
-    if (Platform.isLinux) {
-      try {
-        await _runChecked('gdbus', [
-          'call',
-          '--session',
-          '--dest',
-          'org.freedesktop.FileManager1',
-          '--object-path',
-          '/org/freedesktop/FileManager1',
-          '--method',
-          'org.freedesktop.FileManager1.ShowItems',
-          jsonEncode([file.uri.toString()]),
-          "''",
-        ]);
-        return;
-      } on ProcessException {
-        await _runChecked('xdg-open', [file.parent.path]);
-        return;
-      }
-    }
-  } catch (e) {
-    logger.e(e);
-  }
-}
-
-Future<void> _runChecked(String executable, List<String> arguments) async {
-  final result = await Process.run(executable, arguments);
-  if (result.exitCode != 0) {
-    throw ProcessException(
-      executable,
-      arguments,
-      result.stderr.toString(),
-      result.exitCode,
     );
   }
 }

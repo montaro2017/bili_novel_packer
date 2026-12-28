@@ -7,6 +7,7 @@ typedef LogPrinter = void Function(Object? message);
 enum LoggingInterceptorLevel {
   none,
   basic,
+  header,
 }
 
 class LoggingInterceptor extends Interceptor {
@@ -28,6 +29,7 @@ class LoggingInterceptor extends Interceptor {
     }
     options.extra[_startTimeKey] = DateTime.now();
     _log("${options.method} ${options.uri} 开始请求");
+    _logHeaders(options.headers);
     handler.next(options);
   }
 
@@ -47,12 +49,18 @@ class LoggingInterceptor extends Interceptor {
         ? statusCode.toString()
         : "$statusCode $statusMessage";
 
+    _log("");
     if (statusCode == 301 || statusCode == 302) {
       var location = response.headers[HttpHeaders.locationHeader]?.firstOrNull;
-      _log("${options.method} ${options.uri} $status -> $location (${duration.inMilliseconds}ms)");
+      _log(
+        "${options.method} ${options.uri} $status -> $location (${duration.inMilliseconds}ms)",
+      );
     } else {
-      _log("${options.method} ${options.uri} $status (${duration.inMilliseconds}ms)");
+      _log(
+        "${options.method} ${options.uri} $status (${duration.inMilliseconds}ms)",
+      );
     }
+    _logHeaders(response.headers.map);
     handler.next(response);
   }
 
@@ -65,8 +73,25 @@ class LoggingInterceptor extends Interceptor {
 
     RequestOptions options = err.requestOptions;
     Duration duration = _duration(options);
-    _log("${options.method} ${options.uri} HTTP FAILED: ${err.message} (${duration.inMilliseconds}ms)");
+    _log(
+      "${options.method} ${options.uri} HTTP FAILED: ${err.message} (${duration.inMilliseconds}ms)",
+    );
+    _logHeaders(err.response?.headers.map);
     handler.next(err);
+  }
+
+  void _logHeaders(Map<String, dynamic>? headers) {
+    if (level != LoggingInterceptorLevel.header || headers == null) return;
+
+    headers.forEach((name, value) {
+      if (value is Iterable) {
+        for (final item in value) {
+          _log("$name: $item");
+        }
+      } else {
+        _log("$name: $value");
+      }
+    });
   }
 
   Duration _duration(RequestOptions options) {

@@ -4,9 +4,23 @@ import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel_captcha_reco
 import 'package:path/path.dart' as path;
 
 const _dataDirectory = 'tools/bilinovel-checkcodes';
+const _usage =
+    'Usage: dart run tools/bilinovel_checkcode.dart '
+    '[--rename | --csv] [directory]';
 
-void main() {
-  final directory = Directory(_dataDirectory);
+void main(List<String> arguments) {
+  if (arguments.any((argument) => argument == '--help' || argument == '-h')) {
+    stdout.writeln(_usage);
+    return;
+  }
+
+  final options = _parseOptions(arguments);
+  if (options == null) {
+    exitCode = 64;
+    return;
+  }
+
+  final directory = Directory(options.directory);
   if (!directory.existsSync()) {
     stderr.writeln('Directory not found: ${directory.path}');
     exitCode = 66;
@@ -28,6 +42,7 @@ void main() {
 
   final recognizer = BiliNovelCaptchaRecognizer();
   final plans = <_RenamePlan>[];
+  final rows = <_RecognitionRow>[];
   var hasErrors = false;
 
   // Recognize and validate every file first. No file is renamed until all of
@@ -38,12 +53,23 @@ void main() {
       final result = recognizer.recognizeFile(file.path);
       if (!result.isComplete) {
         stderr.writeln(
-          '$sourceName: expected ${BiliNovelCaptchaRecognizer.digitCount} '
-          'digits, matched ${result.glyphs.length}.',
+          '$sourceName: expected ${BiliNovelCaptchaRecognizer.characterCount} '
+          'characters, matched ${result.glyphs.length}.',
         );
         hasErrors = true;
         continue;
       }
+
+      rows.add(
+        _RecognitionRow(
+          sourceName,
+          result.code,
+          result.confidence,
+        ),
+      );
+      stdout.writeln(
+        '$sourceName,${result.code},${result.confidence.toStringAsFixed(4)}',
+      );
 
       final targetPath = path.join(
         directory.path,
@@ -64,10 +90,30 @@ void main() {
   }
 
   if (hasErrors) {
-    stderr.writeln('Recognition failed; no files were renamed.');
+    stderr.writeln('Recognition failed; no files were written.');
     exitCode = 1;
     return;
   }
+
+  if (options.writeCsv) {
+    final csv = StringBuffer('file,code,confidence\n');
+    for (final row in rows) {
+      csv.writeln(
+        '${row.fileName},${row.code},${row.confidence.toStringAsFixed(4)}',
+      );
+    }
+    final csvFile = File(path.join(directory.path, 'recognition_results.csv'));
+    try {
+      csvFile.writeAsStringSync(csv.toString());
+      stderr.writeln('Wrote ${csvFile.path}.');
+    } on FileSystemException catch (error) {
+      stderr.writeln('${csvFile.path}: ${error.message}');
+      exitCode = 1;
+      return;
+    }
+  }
+
+  if (!options.rename) return;
 
   // Detect duplicate target names and pre-existing files before touching disk.
   final sourcesByTarget = <String, List<String>>{};
@@ -121,6 +167,68 @@ void main() {
 
   stderr.writeln('Renamed $renamed of ${plans.length} image(s).');
   if (hasErrors) exitCode = 1;
+}
+
+_Options? _parseOptions(List<String> arguments) {
+  var rename = false;
+  var writeCsv = false;
+  String? directory;
+
+  for (final argument in arguments) {
+    switch (argument) {
+      case '--rename':
+        rename = true;
+        break;
+      case '--csv':
+        writeCsv = true;
+        break;
+      case '--help' || '-h':
+        stdout.writeln(_usage);
+        return null;
+      default:
+        if (argument.startsWith('-')) {
+          stderr.writeln('Unknown option: $argument');
+          return null;
+        }
+        if (directory != null) {
+          stderr.writeln('Expected at most one directory argument.');
+          return null;
+        }
+        directory = argument;
+        break;
+    }
+  }
+
+  if (rename && writeCsv) {
+    stderr.writeln('Use either --rename or --csv, not both.');
+    return null;
+  }
+
+  return _Options(
+    directory: directory ?? _dataDirectory,
+    rename: rename,
+    writeCsv: writeCsv,
+  );
+}
+
+class _Options {
+  const _Options({
+    required this.directory,
+    required this.rename,
+    required this.writeCsv,
+  });
+
+  final String directory;
+  final bool rename;
+  final bool writeCsv;
+}
+
+class _RecognitionRow {
+  const _RecognitionRow(this.fileName, this.code, this.confidence);
+
+  final String fileName;
+  final String code;
+  final double confidence;
 }
 
 class _RenamePlan {
