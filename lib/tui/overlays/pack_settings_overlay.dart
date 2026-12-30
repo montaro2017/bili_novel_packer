@@ -70,9 +70,9 @@ class _PackSettingsOverlayState extends State<PackSettingsOverlay> {
         labelWidth: 8,
         desc: "转换为简体或繁体",
         options: [
-          _Option("不转换", .none),
-          _Option("转繁体", .s2t),
-          _Option("转简体", .t2s),
+          _Option(ChineseConvert.none.label, .none),
+          _Option(ChineseConvert.t2s.label, .t2s),
+          _Option(ChineseConvert.s2t.label, .s2t),
         ],
         value: chineseConvert,
         focused: focusedIndex == index,

@@ -63,10 +63,13 @@ class Selector<T, S> {
       _print();
       String? input = console.readLine();
       if (input == null || input.trim() == "") {
+        if (defaultValue != null) {
+          return defaultValue!;
+        }
         continue;
       }
       List<T> results = adapter(input, this);
-      if (results.isEmpty || results.length != 1) {
+      if (results.isEmpty) {
         if (defaultValue != null) {
           return defaultValue!;
         }

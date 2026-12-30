@@ -4,6 +4,7 @@ import 'package:bili_novel_packer/cli/selector.dart';
 import 'package:bili_novel_packer/const.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
+import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel.dart';
 import 'package:bili_novel_packer/logger.dart';
 import 'package:bili_novel_packer/novel_packer/novel_packer.dart';
 import 'package:bili_novel_packer/pack_settings.dart';
@@ -141,10 +142,26 @@ void printNovelDetail(Novel novel) {
     defaultValue: false,
   ).prompt();
   console.writeLine();
+  var defaultChineseConverter = ChineseConvert.none;
+  var novel = catalog.novel;
+  if (novel is BiliNovel) {
+    var sourceUrl = novel.sourceUrl;
+    if (sourceUrl.contains("tw.")) {
+      defaultChineseConverter = ChineseConvert.t2s;
+    }
+  }
+  var chineseConvert = Selector(
+    options: <ChineseConvert>[.none, .t2s, .s2t],
+    message: "繁简转换(默认: ${defaultChineseConverter.label})",
+    defaultValue: defaultChineseConverter,
+  ).selectOne();
+  console.writeLine();
   var settings = PackSettings(
     addTitle: addChapterTitle,
     combineVolume: combineVolume,
+    chineseConvert: chineseConvert,
   );
+
   return (selectedVolumes, settings);
 }
 

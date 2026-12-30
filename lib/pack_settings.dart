@@ -25,7 +25,13 @@ class PackSettings {
 }
 
 enum ChineseConvert {
-  none,
-  t2s,
-  s2t,
+  none("不转换"),
+  t2s("转繁体"),
+  s2t("转简体");
+
+  final String label;
+  const ChineseConvert(this.label);
+
+  @override
+  String toString() => label;
 }

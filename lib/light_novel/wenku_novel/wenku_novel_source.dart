@@ -36,6 +36,9 @@ class WenkuNovelSource implements LightNovelSource {
     var headers = {
       "User-Agent": userAgent,
       "Accept-Encoding": [],
+      "Sec-Fetch-Dest": "document",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Site": "none",
     };
     var options = BaseOptions(
       baseUrl: domain,
@@ -70,11 +73,15 @@ class WenkuNovelSource implements LightNovelSource {
     var doc = parse(html);
     try {
       novel.id = id.toString();
-      novel.title = doc
+      var docTitle = doc
           .querySelector("#content")!
           .querySelector("table:nth-child(1)")!
           .querySelector("span b")!
           .text;
+      var (title, alias) = _parseTitle(docTitle);
+      novel
+        ..title = title
+        ..alias = alias;
       novel.coverUrl = doc
           .querySelector("#content table img")!
           .attributes["src"]!;
@@ -111,6 +118,17 @@ class WenkuNovelSource implements LightNovelSource {
       logger.i(html);
       rethrow;
     }
+  }
+
+  (String, String?) _parseTitle(String docTitle) {
+    if (!docTitle.contains("(") || !docTitle.contains(")")) {
+      return (docTitle, null);
+    }
+    var start = docTitle.indexOf("(");
+    var end = docTitle.indexOf(")", start);
+    var title = docTitle.substring(0, start);
+    var alias = docTitle.substring(start + 1, end);
+    return (title, alias);
   }
 
   @override
@@ -160,7 +178,6 @@ class WenkuNovelSource implements LightNovelSource {
 
   Future<Document> _getNovelChapter(Chapter chapter) async {
     String url = chapter.chapterUrl!;
-    logger.i("");
     logger.i("${chapter.chapterName} ${chapter.chapterUrl}");
     var html = (await _dio.get(url)).toString();
     var doc = parse(html);
