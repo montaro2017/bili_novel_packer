@@ -56,7 +56,6 @@ class _ProxySettingsState extends State<ProxySettingsOverlay> {
             Text("代理设置", style: TextStyle()),
             SizedBox(height: 2),
             _buildProxyOptions(context),
-            SizedBox(height: 1),
             _buildHelpText(context),
           ],
         ),
@@ -103,6 +102,18 @@ class _ProxySettingsState extends State<ProxySettingsOverlay> {
 
           // 3. 自定义
           _buildCustomProxy(theme),
+          SizedBox(
+            height: 1,
+            child: hoverProxyType == .custom && errorText != null
+                ? Padding(
+                    padding: EdgeInsets.only(left: 1),
+                    child: Text(
+                      errorText!,
+                      style: TextStyle(color: theme.error),
+                    ),
+                  )
+                : null,
+          ),
         ],
       ),
     );
@@ -211,8 +222,6 @@ class _ProxySettingsState extends State<ProxySettingsOverlay> {
             ),
             selected: hoverProxyType == .custom,
           ),
-          if (hoverProxyType == .custom && errorText != null)
-            Text(errorText!, style: TextStyle(color: theme.error)),
         ],
       ),
     );

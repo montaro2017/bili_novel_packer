@@ -105,16 +105,24 @@ void main() {
 
         await tester.tap(30, 11);
         await tester.pump(const Duration(milliseconds: 20));
+        int helpRow() => tester.terminalState
+            .getText()
+            .split('\n')
+            .indexWhere((line) => line.contains('Enter:'));
+        final initialRow = helpRow();
+        expect(initialRow, greaterThanOrEqualTo(0));
 
         await tester.pump();
         await tester.sendEnter();
         await tester.pump();
         expect(state.overlays.length, 1);
         expect(tester.terminalState, containsText('代理地址不能为空'));
+        expect(helpRow(), initialRow);
 
         await tester.enterText('127.0.0.1:7890');
         await tester.pump();
         expect(tester.terminalState, isNot(containsText('代理地址不能为空')));
+        expect(helpRow(), initialRow);
         await tester.sendEnter();
         await tester.pump(const Duration(milliseconds: 20));
         await tester.pump(const Duration(milliseconds: 100));
