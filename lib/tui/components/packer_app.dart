@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:bili_novel_packer/light_novel/base/light_novel_model.dart';
+import 'package:bili_novel_packer/light_novel/bili_novel/bili_novel.dart';
 import 'package:bili_novel_packer/pack_settings.dart';
 import 'package:bili_novel_packer/tui/components/clickable.dart';
 import 'package:bili_novel_packer/tui/components/novel_item.dart';
@@ -9,8 +10,10 @@ import 'package:bili_novel_packer/const.dart';
 import 'package:bili_novel_packer/light_novel/base/light_novel_source.dart';
 import 'package:bili_novel_packer/tui/components/wrap.dart';
 import 'package:bili_novel_packer/tui/overlays/pack_settings_overlay.dart';
+import 'package:bili_novel_packer/tui/overlays/proxy_settings_overlay.dart';
 import 'package:bili_novel_packer/tui/overlays/select_chapter_overlay.dart';
 import 'package:bili_novel_packer/tui/pack_controller.dart';
+import 'package:bili_novel_packer/util/system_util.dart';
 import 'package:nocterm/nocterm.dart';
 
 class PackerApp extends StatefulComponent {
@@ -19,20 +22,29 @@ class PackerApp extends StatefulComponent {
 }
 
 class _PackerAppState extends State<PackerApp> {
-  final List<OverlayEntry> _overlays = [];
-  bool focused = true;
   dynamic errMsg;
+  bool focused = true;
   WorkMode mode = .manual;
-  ScrollController scrollController = AutoScrollController();
-  TextEditingController textController = TextEditingController();
+  ProxyType proxyType = .system;
+  ProxyConfig? _proxyConfig;
+
+  final List<OverlayEntry> _overlays = [];
+  final ScrollController scrollController = AutoScrollController();
+  final TextEditingController textController = TextEditingController();
   late PackController packController = PackController(
     resolver: (novel, catalog) async {
       if (mode == .manual) {
         return _resolveManualSettings(catalog);
       }
-      return (catalog.volumes, PackSettings());
+      return _defaultSettings(catalog);
     },
   );
+
+  ProxyConfig? get proxyConfig => _proxyConfig;
+
+  set proxyConfig(ProxyConfig? config) {
+    _proxyConfig = config;
+  }
 
   int get numberOfQueues => packController.queueSize;
 
@@ -50,6 +62,15 @@ class _PackerAppState extends State<PackerApp> {
   @override
   void initState() {
     super.initState();
+
+    // 初始化代理
+    if (proxyType == .system) {
+      getSystemProxy().then(
+        (config) => {
+          setState(() => proxyConfig = config),
+        },
+      );
+    }
 
     packController.addListener(() {
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -136,30 +157,7 @@ class _PackerAppState extends State<PackerApp> {
               child: TextField(
                 controller: textController,
                 focused: focused,
-                onKeyEvent: (event) {
-                  if (event.logicalKey == LogicalKey.tab) {
-                    _toggleWorkMode();
-                    return true;
-                  }
-                  if (event.logicalKey == LogicalKey.arrowUp) {
-                    scrollController.scrollUp();
-                    return true;
-                  }
-                  if (event.logicalKey == LogicalKey.arrowDown) {
-                    scrollController.scrollDown();
-                    return true;
-                  }
-                  if (event.logicalKey == LogicalKey.pageUp) {
-                    scrollController.pageUp();
-                    return true;
-                  }
-                  if (event.logicalKey == LogicalKey.pageDown) {
-                    scrollController.pageDown();
-                    return true;
-                  }
-                  return false;
-                },
-                // placeholder: "请输入链接，多个链接使用空格分开",
+                onKeyEvent: _onKeyEvent,
                 onSubmitted: _onSubmitted,
                 onChanged: (_) {
                   setState(() {
@@ -224,43 +222,89 @@ class _PackerAppState extends State<PackerApp> {
                           decoration: hover ? TextDecoration.underline : null,
                         ),
                       ),
-                      TextSpan(
-                        text: "(${mode.desc})",
-                        style: TextStyle(
-                          color: theme.outlineVariant,
-                        ),
-                      ),
+                      // TextSpan(
+                      //   text: "(${mode.desc})",
+                      //   style: TextStyle(
+                      //     color: theme.outlineVariant,
+                      //   ),
+                      // ),
                     ],
                   ),
                 ),
               ),
 
-              // Clickable(
-              //   builder: (hover) => RichText(
-              //     text: TextSpan(
-              //       children: [
-              //         TextSpan(
-              //           text: "Ctrl + P: ",
-              //           style: TextStyle(
-              //             color: hover ? null : theme.outlineVariant,
-              //             decoration: hover ? TextDecoration.underline : null,
-              //           ),
-              //         ),
-              //         TextSpan(
-              //           text: "系统代理",
-              //           style: TextStyle(
-              //             decoration: hover ? TextDecoration.underline : null,
-              //           ),
-              //         ),
-              //       ],
-              //     ),
-              //   ),
-              // ),
+              Clickable(
+                onClick: () {
+                  _showProxySettingsOverlay();
+                },
+                builder: (hover) => RichText(
+                  text: TextSpan(
+                    children: [
+                      TextSpan(
+                        text: "Ctrl + P: ",
+                        style: TextStyle(
+                          color: hover ? null : theme.outlineVariant,
+                          decoration: hover ? TextDecoration.underline : null,
+                        ),
+                      ),
+                      TextSpan(
+                        text: proxyType.label,
+                        style: TextStyle(
+                          decoration: hover ? TextDecoration.underline : null,
+                        ),
+                      ),
+                      if (proxyType != .none)
+                        TextSpan(
+                          children: [
+                            TextSpan(text: "("),
+                            if (proxyConfig == null)
+                              TextSpan(text: "无")
+                            else
+                              TextSpan(
+                                text:
+                                    "${proxyConfig!.host}:${proxyConfig!.port}",
+                              ),
+                            TextSpan(text: ")"),
+                          ],
+                          style: TextStyle(color: theme.outlineVariant),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  bool _onKeyEvent(KeyboardEvent event) {
+    if (event.logicalKey == LogicalKey.tab) {
+      _toggleWorkMode();
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.arrowUp) {
+      scrollController.scrollUp();
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.arrowDown) {
+      scrollController.scrollDown();
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.pageUp) {
+      scrollController.pageUp();
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.pageDown) {
+      scrollController.pageDown();
+      return true;
+    }
+    if (event.modifiers.ctrl && event.logicalKey == LogicalKey.keyP) {
+      _showProxySettingsOverlay();
+      return true;
+    }
+    return false;
   }
 
   void _toggleWorkMode() {
@@ -312,6 +356,19 @@ class _PackerAppState extends State<PackerApp> {
 
     _showSelectChapterOverlay(catalog, finish);
     return result.future;
+  }
+
+  (List<Volume>, PackSettings) _defaultSettings(Catalog catalog) {
+    var novel = catalog.novel;
+    var chineseConvert = ChineseConvert.none;
+    var volumes = catalog.volumes;
+    if (novel is BiliNovel) {
+      if (novel.sourceUrl.contains("tw.")) {
+        chineseConvert = .s2t;
+      }
+    }
+    var settings = PackSettings(chineseConvert: chineseConvert);
+    return (volumes, settings);
   }
 
   void _openOverlay(OverlayEntry overlay) {
@@ -401,6 +458,31 @@ class _PackerAppState extends State<PackerApp> {
       ),
     );
   }
+
+  void _showProxySettingsOverlay() {
+    _openOverlay(
+      OverlayEntry(
+        opaque: true,
+        maintainState: true,
+        builder: (context) {
+          return ProxySettingsOverlay(
+            proxyType: proxyType,
+            proxyConfig: proxyConfig,
+            onCancel: () {
+              _popOverlay();
+            },
+            onConfirm: (type, config) {
+              setState(() {
+                proxyType = type;
+                proxyConfig = config;
+              });
+              _popOverlay();
+            },
+          );
+        },
+      ),
+    );
+  }
 }
 
 enum WorkMode {
@@ -422,7 +504,10 @@ enum WorkStatus {
 }
 
 enum ProxyType {
-  none,
-  system,
-  custom,
+  none("不使用代理"),
+  system("系统代理"),
+  custom("自定义代理");
+
+  final String label;
+  const ProxyType(this.label);
 }

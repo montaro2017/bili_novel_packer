@@ -9,8 +9,19 @@ class ProxyConfig {
   final String host;
   final int port;
 
-  static ProxyConfig? parse(String? value) {
-    if (value == null) return null;
+  static ProxyConfig? tryParse(String? value) {
+    try {
+      return parse(value);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// 依次尝试 HTTPS、HTTP 和默认配置，全部无效时抛出 FormatException。
+  static ProxyConfig parse(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      throw const FormatException('代理地址不能为空');
+    }
     final entries = <String, String>{};
     for (final item in value.split(';')) {
       final match = RegExp(r'^(\w+)=(.*)$').firstMatch(item.trim());
@@ -20,23 +31,37 @@ class ProxyConfig {
         entries[match[1]!.toLowerCase()] = match[2]!.trim();
       }
     }
+    var error = '仅支持 HTTP 或 HTTPS 代理';
     for (final key in ['https', 'http', 'default']) {
       final address = entries[key];
       if (address == null) continue;
       final uri = Uri.tryParse(
         address.contains('://') ? address : 'http://$address',
       );
-      if (uri == null ||
-          !['http', 'https'].contains(uri.scheme) ||
-          uri.host.isEmpty ||
-          uri.host.contains('%20') ||
-          uri.port < 1 ||
-          uri.port > 65535) {
+      if (uri == null) {
+        error = '地址格式错误，示例 127.0.0.1:7890';
         continue;
       }
-      return ProxyConfig(uri.host, uri.port);
+      if (!['http', 'https'].contains(uri.scheme)) {
+        error = '仅支持 HTTP 或 HTTPS 代理';
+        continue;
+      }
+      if (uri.host.isEmpty || uri.host.contains('%20')) {
+        error = '代理主机名不能为空或包含空格';
+        continue;
+      }
+      error = '代理端口需在 1 到 65535 之间';
+      // Uri 可能在首次读取 port 时才解析数字，过长的端口会溢出。
+      final int port;
+      try {
+        port = uri.port;
+      } on FormatException {
+        continue;
+      }
+      if (port < 1 || port > 65535) continue;
+      return ProxyConfig(uri.host, port);
     }
-    return null;
+    throw FormatException(error);
   }
 }
 
@@ -51,7 +76,7 @@ Future<ProxyConfig?> getSystemProxy() async {
     if (!RegExp(r'ProxyEnable\s+REG_DWORD\s+0x1\s').hasMatch(settings)) {
       return null;
     }
-    return ProxyConfig.parse(
+    return ProxyConfig.tryParse(
       RegExp(
         r'ProxyServer\s+REG_SZ\s+([^\r\n]+)',
       ).firstMatch(settings)?.group(1),
@@ -69,7 +94,7 @@ Future<ProxyConfig?> getSystemProxy() async {
       final host = fields['${scheme}Proxy'];
       final port = fields['${scheme}Port'];
       if (fields['${scheme}Enable'] == '1' && host != null && port != null) {
-        final proxy = ProxyConfig.parse('$host:$port');
+        final proxy = ProxyConfig.tryParse('$host:$port');
         if (proxy != null) return proxy;
       }
     }
@@ -86,7 +111,7 @@ Future<ProxyConfig?> getSystemProxy() async {
         if (host == null || host.isEmpty) continue;
         final port = await read('$schema.$scheme', 'port');
         if (port == null) continue;
-        final proxy = ProxyConfig.parse('$host:$port');
+        final proxy = ProxyConfig.tryParse('$host:$port');
         if (proxy != null) return proxy;
       }
     }
@@ -96,7 +121,7 @@ Future<ProxyConfig?> getSystemProxy() async {
       'http_proxy',
       'HTTP_PROXY',
     ]) {
-      final proxy = ProxyConfig.parse(Platform.environment[key]);
+      final proxy = ProxyConfig.tryParse(Platform.environment[key]);
       if (proxy != null) return proxy;
     }
   }
